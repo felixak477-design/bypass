@@ -17,6 +17,7 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
@@ -143,6 +144,11 @@ private fun NameSetupScreen(onContinue: (String) -> Unit) {
 @Composable
 private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, language: String, onLanguage: (String) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onMakeDefaultSms: () -> Unit) {
     var browsing by remember { mutableStateOf(false) }
+    BackHandler(enabled = tab != "Messages" || mediaUri != null) {
+        if (tab == "Browser") onTab("Messages")
+        else if (mediaUri != null) onMediaSelected(null)
+        else onTab("Messages")
+    }
     val immersiveBrowser = tab == "Browser" && browsing
     Scaffold(
         containerColor = Ink,
@@ -206,6 +212,16 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     var savedOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    BackHandler(enabled = activeUrl != null) {
+        val currentWebView = webView
+        if (currentWebView?.canGoBack() == true) {
+            currentWebView.goBack()
+        } else {
+            activeUrl = null
+            address = ""
+            onBrowsingChange(false)
+        }
+    }
     val categories = listOf("For you", "Videos", "Pictures", "Music", "African", "News")
     fun open(url: String) { activeUrl = url; address = url; browserPrefs.edit().putString("last_url", url).apply(); history = (listOf(url) + history).distinct().take(100); browserPrefs.edit().putString("history", history.joinToString("\\n")).apply(); onBrowsingChange(true); webView?.loadUrl(url) }
     LaunchedEffect(activeUrl) { onBrowsingChange(activeUrl != null) }
