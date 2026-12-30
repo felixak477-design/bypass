@@ -1,19 +1,26 @@
 package com.bypass.browser
 
+import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
@@ -42,7 +49,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("bypass_local", Context.MODE_PRIVATE)
         setContent {
             var displayName by remember { mutableStateOf(prefs.getString("display_name", "").orEmpty()) }
-            var tab by remember { mutableStateOf("Messages") }
+            var tab by remember { mutableStateOf("Browser") }
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
                 if (displayName.isBlank()) {
                     NameSetupScreen { value ->
@@ -65,6 +72,27 @@ class MainActivity : ComponentActivity() {
         } else {
             @Suppress("DEPRECATION")
             startActivity(Intent("android.provider.Telephony.ACTION_CHANGE_DEFAULT").putExtra("package", packageName))
+        }
+    }
+
+    fun downloadFile(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+        try {
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle(android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType))
+                .setDescription("Downloading with BYPASS")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+            if (!url.startsWith("data:")) {
+                CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+            }
+            userAgent?.let { request.addRequestHeader("User-Agent", it) }
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType))
+            getSystemService(DownloadManager::class.java).enqueue(request)
+            Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Couldn't start download: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }
     }
 }
@@ -101,7 +129,7 @@ private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, onChoo
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 6.dp)) {
             when (tab) {
                 "Messages" -> MessagesHome(onMakeDefaultSms)
                 "Browser" -> BrowserHome()
@@ -121,30 +149,164 @@ private fun MessagesHome(onMakeDefaultSms: () -> Unit) {
     }
 }
 
+private data class BrowserTab(val url: String, val title: String)
+
 @Composable
 private fun BrowserHome() {
-    var address by remember { mutableStateOf("https://www.google.com") }
-    var currentUrl by remember { mutableStateOf("https://www.google.com") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = address, onValueChange = { address = it }, singleLine = true,
-            label = { Text("Search or enter website") }, modifier = Modifier.fillMaxWidth(),
-            trailingIcon = { TextButton(onClick = {
-                currentUrl = if (address.startsWith("http://") || address.startsWith("https://")) address
-                    else "https://www.google.com/search?q=" + Uri.encode(address)
-            }) { Text("GO") } }
-        )
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
-            WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                webViewClient = WebViewClient()
-                webChromeClient = WebChromeClient()
-                loadUrl(currentUrl)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? MainActivity
+    val tabs = remember { mutableStateListOf(BrowserTab("https://www.google.com", "New tab")) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var address by remember { mutableStateOf(tabs[0].url) }
+    var desktopMode by remember { mutableStateOf(false) }
+    var pageTitle by remember { mutableStateOf("New tab") }
+    var pageUrl by remember { mutableStateOf(tabs[0].url) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
+    var libraryType by remember { mutableStateOf("Bookmarks") }
+    val bookmarks = remember { mutableStateListOf<BrowserTab>() }
+    val history = remember { mutableStateListOf<BrowserTab>() }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    fun navigate(raw: String) {
+        val value = raw.trim()
+        if (value.isBlank()) return
+        val target = if (value.contains(" ") || (!value.contains(".") && !value.startsWith("http"))) {
+            "https://www.google.com/search?q=" + Uri.encode(value)
+        } else if (value.startsWith("http://") || value.startsWith("https://")) value else "https://$value"
+        address = target
+        pageUrl = target
+        webView?.loadUrl(target)
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = address, onValueChange = { address = it }, singleLine = true,
+                placeholder = { Text("Search or enter website") },
+                modifier = Modifier.weight(1f),
+                trailingIcon = { TextButton(onClick = { navigate(address) }) { Text("GO") } }
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(enabled = canGoBack, onClick = { webView?.goBack() }) { Text("‹") }
+            TextButton(enabled = canGoForward, onClick = { webView?.goForward() }) { Text("›") }
+            TextButton(onClick = { webView?.reload() }) { Text("↻") }
+            TextButton(onClick = {
+                val tab = BrowserTab("https://www.google.com", "New tab")
+                tabs.add(tab); selectedTab = tabs.lastIndex; address = tab.url; navigate(tab.url)
+            }) { Text("+ Tab") }
+            TextButton(onClick = {
+                desktopMode = !desktopMode
+                webView?.settings?.userAgentString = if (desktopMode) DESKTOP_UA else null
+                webView?.settings?.useWideViewPort = true
+                webView?.settings?.loadWithOverviewMode = desktopMode
+                webView?.reload()
+            }) { Text(if (desktopMode) "Desktop ✓" else "Desktop") }
+            TextButton(onClick = { libraryType = "Bookmarks"; showLibrary = true }) { Text("Saved") }
+            TextButton(onClick = {
+                val item = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
+                if (bookmarks.none { it.url == item.url }) bookmarks.add(0, item)
+                Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show()
+            }) { Text("☆") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            tabs.forEachIndexed { index, tab ->
+                TextButton(
+                    onClick = {
+                        selectedTab = index; address = tab.url; pageUrl = tab.url
+                        webView?.loadUrl(tab.url)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (index == selectedTab) "● ${tab.title.take(10)}" else tab.title.take(10), maxLines = 1) }
             }
-        }, update = { view -> if (view.url != currentUrl) view.loadUrl(currentUrl) })
+            if (tabs.size > 1) TextButton(onClick = {
+                tabs.removeAt(selectedTab)
+                selectedTab = (selectedTab - 1).coerceAtLeast(0)
+                address = tabs[selectedTab].url
+                webView?.loadUrl(address)
+            }) { Text("×") }
+        }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    webView = this
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.databaseEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(true)
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onReceivedTitle(view: WebView?, title: String?) {
+                            pageTitle = title.orEmpty()
+                            if (selectedTab in tabs.indices) tabs[selectedTab] = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
+                        }
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                            url?.let { pageUrl = it; address = it }
+                            canGoBack = view?.canGoBack() == true
+                            canGoForward = view?.canGoForward() == true
+                        }
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            canGoBack = view?.canGoBack() == true
+                            canGoForward = view?.canGoForward() == true
+                            url?.let {
+                                pageUrl = it; address = it
+                                history.add(0, BrowserTab(it, view?.title ?: it))
+                                if (history.size > 100) history.removeAt(history.lastIndex)
+                                if (selectedTab in tabs.indices) tabs[selectedTab] = BrowserTab(it, view?.title ?: it)
+                            }
+                        }
+                    }
+                    setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                        activity?.downloadFile(url, userAgent, contentDisposition, mimeType)
+                    })
+                    loadUrl(tabs[selectedTab].url)
+                }
+            },
+            update = { view -> webView = view }
+        )
+    }
+
+    if (showLibrary) {
+        AlertDialog(
+            onDismissRequest = { showLibrary = false },
+            title = { Text(libraryType) },
+            text = {
+                val items = if (libraryType == "Bookmarks") bookmarks else history
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { libraryType = "Bookmarks" }) { Text("Bookmarks") }
+                        TextButton(onClick = { libraryType = "History" }) { Text("History") }
+                    }
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(items) { item ->
+                            TextButton(onClick = { showLibrary = false; navigate(item.url) }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(item.title, maxLines = 1)
+                                    Text(item.url, color = Color.LightGray, fontSize = 10.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLibrary = false }) { Text("Close") } }
+        )
     }
 }
+
+private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 @Composable
 private fun MediaHome(onChooseMedia: () -> Unit) {
