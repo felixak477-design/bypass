@@ -272,13 +272,43 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     webView = this
                     settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true; settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(false); settings.mediaPlaybackRequiresUserGesture = false
+                    settings.setSupportMultipleWindows(true); settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false; settings.mediaPlaybackRequiresUserGesture = false
                     settings.allowContentAccess = true; settings.allowFileAccess = false
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     settings.userAgentString = DESKTOP_UA; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
-                    webChromeClient = WebChromeClient()
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                            val popup = WebView(ctx)
+                            popup.settings.javaScriptEnabled = true
+                            popup.settings.domStorageEnabled = true
+                            popup.settings.javaScriptCanOpenWindowsAutomatically = true
+                            popup.settings.setSupportMultipleWindows(true)
+                            popup.settings.userAgentString = DESKTOP_UA
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
+                            popup.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(popupView: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                                    val target = request.url.toString()
+                                    if (target.startsWith("http://") || target.startsWith("https://")) {
+                                        webView?.loadUrl(target)
+                                        return true
+                                    }
+                                    return false
+                                }
+                                override fun onPageStarted(popupView: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                    if (url.startsWith("http://") || url.startsWith("https://")) webView?.loadUrl(url)
+                                    popupView.stopLoading()
+                                    popupView.destroy()
+                                }
+                            }
+                            val transport = resultMsg.obj as WebView.WebViewTransport
+                            transport.webView = popup
+                            resultMsg.sendToTarget()
+                            return true
+                        }
+                    }
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
                         override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
