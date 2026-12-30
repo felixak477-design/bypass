@@ -263,6 +263,8 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
             Row(Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.94f)), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { webView?.goBack() }) { Text("‹ Back") }
                 TextButton(onClick = { webView?.reload() }) { Text("Reload") }
+                TextButton(onClick = { webView?.zoomOut() }) { Text("A−", color = Violet) }
+                TextButton(onClick = { webView?.zoomIn() }) { Text("A+", color = Violet) }
                 TextButton(onClick = { activeUrl?.let { bookmarks = (bookmarks + it).distinct(); browserPrefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply(); Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show() } }) { Text("☆ Save", color = Violet) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { activeUrl = null; onBrowsingChange(false) }) { Text("Home") }
