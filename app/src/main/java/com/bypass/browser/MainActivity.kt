@@ -18,6 +18,7 @@ import android.webkit.WebChromeClient
 import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebSettings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
