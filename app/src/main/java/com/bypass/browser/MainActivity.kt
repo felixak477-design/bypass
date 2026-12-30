@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("bypass_local", Context.MODE_PRIVATE)
         setContent {
             var displayName by remember { mutableStateOf(prefs.getString("display_name", "").orEmpty()) }
-            var tab by remember { mutableStateOf("Browser") }
+            var tab by remember { mutableStateOf("Messages") }
             var language by remember { mutableStateOf(prefs.getString("language", "English").orEmpty()) }
             var selectedMedia by remember { mutableStateOf<Uri?>(null) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
@@ -189,205 +189,134 @@ private data class BrowserTab(val url: String, val title: String)
 private fun BrowserHome(language: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? MainActivity
-    val tabs = remember { mutableStateListOf(BrowserTab("https://www.google.com", "New tab")) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var address by remember { mutableStateOf(tabs[0].url) }
-    var pageTitle by remember { mutableStateOf("New tab") }
-    var pageUrl by remember { mutableStateOf(tabs[0].url) }
-    var canGoBack by remember { mutableStateOf(false) }
-    var canGoForward by remember { mutableStateOf(false) }
-    var showLibrary by remember { mutableStateOf(false) }
-    var libraryType by remember { mutableStateOf("Bookmarks") }
-    val bookmarks = remember { mutableStateListOf<BrowserTab>() }
-    val history = remember { mutableStateListOf<BrowserTab>() }
+    var address by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("For you") }
+    var activeUrl by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
-
-    fun navigate(raw: String) {
-        val value = raw.trim()
-        if (value.isBlank()) return
-        val target = if (value.contains(" ") || (!value.contains(".") && !value.startsWith("http"))) {
-            "https://www.google.com/search?q=" + Uri.encode(value)
-        } else if (value.startsWith("http://") || value.startsWith("https://")) value else "https://$value"
-        address = target
-        pageUrl = target
-        webView?.loadUrl(target)
+    val categories = listOf("For you", "Videos", "Pictures", "Music", "African", "News")
+    fun open(url: String) { activeUrl = url; webView?.loadUrl(url) }
+    fun search(raw: String) {
+        val q = raw.trim()
+        if (q.isNotEmpty()) open(if (q.startsWith("http://") || q.startsWith("https://")) q else if (q.contains(".") && !q.contains(" ")) "https://$q" else "https://www.google.com/search?q=" + Uri.encode(q))
     }
-
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = address, onValueChange = { address = it }, singleLine = true,
-                placeholder = { Text(tr(language, "Search or enter website")) },
-                modifier = Modifier.weight(1f),
-                trailingIcon = { TextButton(onClick = { navigate(address) }) { Text("GO") } }
-            )
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F4F7))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = address, onValueChange = { address = it }, singleLine = true,
+                placeholder = { Text("Search or enter URL", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Language, null) },
+                trailingIcon = { IconButton(onClick = { search(address) }) { Text("Go", color = Color(0xFF6D35D4)) } },
+                modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White))
+            IconButton(onClick = { open("https://www.google.com") }) { Text("⌂", fontSize = 22.sp) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = canGoBack, onClick = { webView?.goBack() }) { Text("‹") }
-            TextButton(enabled = canGoForward, onClick = { webView?.goForward() }) { Text("›") }
-            TextButton(onClick = { webView?.reload() }) { Text("↻") }
-            TextButton(onClick = {
-                val tab = BrowserTab("https://www.google.com", "New tab")
-                tabs.add(tab); selectedTab = tabs.lastIndex; address = tab.url; navigate(tab.url)
-            }) { Text("+ Tab") }
-            Text("Desktop mode: ON", color = Violet, fontSize = 12.sp)
-            TextButton(onClick = { libraryType = "Bookmarks"; showLibrary = true }) { Text(tr(language, "Saved")) }
-            TextButton(onClick = {
-                val item = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
-                if (bookmarks.none { it.url == item.url }) bookmarks.add(0, item)
-                Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show()
-            }) { Text("☆") }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            tabs.forEachIndexed { index, tab ->
-                TextButton(
-                    onClick = {
-                        selectedTab = index; address = tab.url; pageUrl = tab.url
-                        webView?.loadUrl(tab.url)
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (index == selectedTab) "● ${tab.title.take(10)}" else tab.title.take(10), maxLines = 1) }
+        if (activeUrl == null) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) }) }
             }
-            if (tabs.size > 1) TextButton(onClick = {
-                tabs.removeAt(selectedTab)
-                selectedTab = (selectedTab - 1).coerceAtLeast(0)
-                address = tabs[selectedTab].url
-                webView?.loadUrl(address)
-            }) { Text("×") }
-        }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                listOf(Triple("▶","YouTube","https://m.youtube.com"),Triple("◉","WhatsApp","https://web.whatsapp.com"),Triple("f","Facebook","https://m.facebook.com"),Triple("◎","Instagram","https://www.instagram.com"),Triple("G","Google","https://www.google.com")).forEach { item ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(58.dp)) {
+                        Surface(onClick = { open(item.third) }, shape = RoundedCornerShape(17.dp), color = Color.White, modifier = Modifier.size(52.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Text(item.first, color = Color(0xFF6D35D4), fontSize = 25.sp) }
+                        }
+                        Text(item.second, color = Color(0xFF292333), fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Text(when(category) { "Videos" -> "Videos to explore"; "Pictures" -> "Discover pictures"; "Music" -> "Music for you"; "African" -> "African trends"; "News" -> "Latest stories"; else -> "Explore the web" },
+                color = Color(0xFF211638), fontSize = 19.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF211638), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(when(category) { "Videos" -> "Watch videos"; "Pictures" -> "Find images"; "Music" -> "Listen to music"; else -> "Your internet, all in one place" }, color = Color.White, fontSize = 21.sp)
+                            Text("Search, discover and enjoy content without leaving BYPASS.", color = Color(0xFFD8C9F4), fontSize = 13.sp)
+                            Button(onClick = { open(when(category) { "Videos" -> "https://m.youtube.com"; "Pictures" -> "https://images.google.com"; "Music" -> "https://music.youtube.com"; "News" -> "https://news.google.com"; else -> "https://www.google.com" }) }) { Text("Explore now") }
+                        }
+                    }
+                }
+                item {
+                    Surface(shape = RoundedCornerShape(18.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Quick search", color = Color(0xFF211638), fontSize = 16.sp)
+                            Text("Google Search · YouTube · Images · Music", color = Color.Gray, fontSize = 12.sp)
+                            Button(onClick = { open(when(category) { "Videos" -> "https://www.youtube.com"; "Pictures" -> "https://images.google.com"; "Music" -> "https://music.youtube.com"; else -> "https://www.google.com" }) }, modifier = Modifier.fillMaxWidth()) { Text("Explore $category") }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().background(Color.White), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { webView?.goBack() }) { Text("‹ Back") }
+                TextButton(onClick = { webView?.reload() }) { Text("Reload") }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { activeUrl = null }) { Text("Home") }
+            }
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
                     webView = this
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
-                    settings.loadsImagesAutomatically = true
-                    settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(true)
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    settings.userAgentString = DESKTOP_UA
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
-                    settings.builtInZoomControls = true
-                    settings.displayZoomControls = false
-                    settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onReceivedTitle(view: WebView?, title: String?) {
-                            pageTitle = title.orEmpty()
-                            if (selectedTab in tabs.indices) tabs[selectedTab] = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
-                        }
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                            url?.let { pageUrl = it; address = it }
-                            canGoBack = view?.canGoBack() == true
-                            canGoForward = view?.canGoForward() == true
-                        }
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            canGoBack = view?.canGoBack() == true
-                            canGoForward = view?.canGoForward() == true
-                            url?.let {
-                                pageUrl = it; address = it
-                                history.add(0, BrowserTab(it, view?.title ?: it))
-                                if (history.size > 100) history.removeAt(history.lastIndex)
-                                if (selectedTab in tabs.indices) tabs[selectedTab] = BrowserTab(it, view?.title ?: it)
-                            }
-                        }
-                    }
-                    setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                        activity?.downloadFile(url, userAgent, contentDisposition, mimeType)
-                    })
-                    loadUrl(tabs[selectedTab].url)
+                    settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
+                    settings.loadsImagesAutomatically = true; settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(true); settings.mediaPlaybackRequiresUserGesture = false
+                    settings.userAgentString = DESKTOP_UA; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
+                    settings.builtInZoomControls = true; settings.displayZoomControls = false
+                    webChromeClient = WebChromeClient(); webViewClient = WebViewClient()
+                    setDownloadListener(DownloadListener { url, userAgent, disposition, mime, _ -> activity?.downloadFile(url,userAgent,disposition,mime) })
+                    loadUrl(activeUrl!!)
                 }
-            },
-            update = { view -> webView = view }
-        )
-    }
-
-    if (showLibrary) {
-        AlertDialog(
-            onDismissRequest = { showLibrary = false },
-            title = { Text(libraryType) },
-            text = {
-                val items = if (libraryType == "Bookmarks") bookmarks else history
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { libraryType = "Bookmarks" }) { Text(tr(language, "Bookmarks")) }
-                        TextButton(onClick = { libraryType = "History" }) { Text(tr(language, "History")) }
-                    }
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(items) { item ->
-                            TextButton(onClick = { showLibrary = false; navigate(item.url) }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(item.title, maxLines = 1)
-                                    Text(item.url, color = Color.LightGray, fontSize = 10.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showLibrary = false }) { Text(tr(language, "Close")) } }
-        )
+            }, update = { if (it.url != activeUrl) it.loadUrl(activeUrl!!) })
+        }
     }
 }
 
 private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 @Composable
-private fun MediaHome(
-    mediaUri: Uri?,
-    onMediaSelected: (Uri?) -> Unit,
-    onChooseFile: ((Uri?) -> Unit) -> Unit,
-    onGrantFolder: () -> Unit,
-    language: String
-) {
+private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, language: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
-    val isPlayable = mime.startsWith("audio/") || mime.startsWith("video/")
-    val exoPlayer = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
-
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tr(language, "Files & media"), color = SoftText, fontSize = 23.sp)
-        Text("Choose any file to open it, or play supported audio and video formats here.", color = Color.LightGray, fontSize = 13.sp)
+    val playable = mime.startsWith("audio/") || mime.startsWith("video/")
+    val image = mime.startsWith("image/")
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) { onDispose { player.release() } }
+    Column(Modifier.fillMaxSize().background(Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("My files", color = SoftText, fontSize = 23.sp)
+        Text("Photos, videos, music, documents and other files.", color = Color.LightGray, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                onChooseFile { uri ->
-                    onMediaSelected(uri)
-                    if (uri != null) {
-                        val type = context.contentResolver.getType(uri).orEmpty()
-                        if (!type.startsWith("audio/") && !type.startsWith("video/")) {
-                            val view = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, type.ifBlank { "*/*" })
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            try { context.startActivity(Intent.createChooser(view, "Open file with")) }
-                            catch (_: Exception) { Toast.makeText(context, "No app can open this file type", Toast.LENGTH_SHORT).show() }
-                        }
-                    }
+            Button(onClick = { onChooseFile { onMediaSelected(it) } }, modifier = Modifier.weight(1f)) { Text("Browse all files") }
+            OutlinedButton(onClick = onGrantFolder) { Text("Choose folder") }
+        }
+        if (mediaUri == null) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("♫", color = Violet, fontSize = 48.sp); Text("Your media library", color = SoftText, fontSize = 18.sp)
+                    Text("Choose any file type. Images open here and supported audio/video play inside BYPASS.", color = Color.LightGray, fontSize = 13.sp)
                 }
-            }) { Text(tr(language, "Open file")) }
-            OutlinedButton(onClick = onGrantFolder) { Text(tr(language, "Allow folder access")) }
-        }
-        if (mediaUri != null && isPlayable) {
-            Text(tr(language, "Now playing"), color = Violet)
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 76.dp),
-                factory = { ctx -> PlayerView(ctx).apply { setPlayer(exoPlayer); useController = true } },
-                update = { it.setPlayer(exoPlayer) }
-            )
-            LaunchedEffect(mediaUri) {
-                exoPlayer.setMediaItem(MediaItem.fromUri(mediaUri))
-                exoPlayer.prepare()
-                exoPlayer.playWhenReady = true
             }
+        } else if (image) {
+            Text(mediaUri.lastPathSegment ?: "Image", color = Violet)
+            AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
+                android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setBackgroundColor(android.graphics.Color.BLACK); setImageURI(mediaUri) }
+            }, update = { it.setImageURI(mediaUri) })
+            TextButton(onClick = { onMediaSelected(null) }) { Text("Close image") }
+        } else if (playable) {
+            Text(if (mime.startsWith("video/")) "Video player" else "Music player", color = Violet, fontSize = 18.sp)
+            AndroidView(modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 280.dp else 100.dp), factory = { ctx -> PlayerView(ctx).apply { player = player; useController = true } }, update = { it.player = player })
+            LaunchedEffect(mediaUri) { player.setMediaItem(MediaItem.fromUri(mediaUri)); player.prepare(); player.playWhenReady = true }
             Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
+            TextButton(onClick = { onMediaSelected(null); player.stop() }) { Text("Close player") }
         } else {
-            Text("No audio or video selected yet.", color = Color.LightGray, fontSize = 13.sp)
+            Text("Selected file", color = Violet, fontSize = 18.sp)
+            Text(mediaUri.lastPathSegment ?: "File", color = SoftText)
+            Text("File type: \${mime.ifBlank { "Unknown" }}", color = Color.LightGray)
+            Text("This format can be selected here; if BYPASS has no built-in viewer for it, choose a compatible app.", color = Color.LightGray, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(mediaUri, mime.ifBlank { "*/*" }); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    try { context.startActivity(Intent.createChooser(intent, "Open with")) } catch (_: Exception) { Toast.makeText(context, "No compatible app found", Toast.LENGTH_SHORT).show() }
+                }) { Text("Open with app") }
+                TextButton(onClick = { onMediaSelected(null) }) { Text("Close") }
+            }
         }
-        Text("Android's system picker grants access to selected files or folders. Other file types open in a compatible app.", color = Color.LightGray, fontSize = 12.sp)
     }
 }
