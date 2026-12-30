@@ -37,7 +37,7 @@ import java.util.Locale
 private val CameraYellow = Color(0xFFFFD928)
 
 @Composable
-fun InternalCamera(onClose: () -> Unit) {
+fun InternalCamera(onClose: () -> Unit, onOpenImage: (Uri) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var lensFacing by remember { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
@@ -49,6 +49,7 @@ fun InternalCamera(onClose: () -> Unit) {
     var ratio by remember { mutableStateOf("4:3") }
     var zoom by remember { mutableFloatStateOf(1f) }
     var selectedMode by remember { mutableStateOf("AI CAM") }
+    var latestPhoto by remember { mutableStateOf<Uri?>(null) }
 
     fun bindCamera() {
         val view = previewView ?: return
@@ -161,9 +162,20 @@ fun InternalCamera(onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF292929)),
+                    Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF292929)).clickable { latestPhoto?.let(onOpenImage) },
                     contentAlignment = Alignment.Center
-                ) { Text("▧", color = Color.White, fontSize = 28.sp) }
+                ) {
+                    if (latestPhoto != null) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx -> android.widget.ImageView(ctx).apply {
+                                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                setImageURI(latestPhoto)
+                            } },
+                            update = { it.setImageURI(latestPhoto) }
+                        )
+                    } else Text("▧", color = Color.White, fontSize = 28.sp)
+                }
 
                 Box(
                     Modifier.size(104.dp).clip(CircleShape).background(Color.White).padding(5.dp)
@@ -186,6 +198,7 @@ fun InternalCamera(onClose: () -> Unit) {
                                 imageCapture.takePicture(options, ContextCompat.getMainExecutor(context),
                                     object : ImageCapture.OnImageSavedCallback {
                                         override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                                            result.savedUri?.let { latestPhoto = it }
                                             Toast.makeText(context, "Photo saved to Pictures/BYPASS", Toast.LENGTH_SHORT).show()
                                         }
                                         override fun onError(exception: ImageCaptureException) {
