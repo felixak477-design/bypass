@@ -14,6 +14,7 @@ import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -64,6 +65,7 @@ private val SoftText = Color(0xFFF4EEFF)
 class MainActivity : ComponentActivity() {
     private val smsRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
     private var pickedFileCallback: ((Uri?) -> Unit)? = null
+    private var pendingWebPermission: PermissionRequest? = null
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         pickedFileCallback?.invoke(uri)
@@ -72,6 +74,18 @@ class MainActivity : ComponentActivity() {
         uri?.let {
             contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             Toast.makeText(this, "Folder access granted", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7301) {
+            val request = pendingWebPermission
+            pendingWebPermission = null
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && request != null) {
+                val allowed = request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()
+                if (allowed.isNotEmpty()) request.grant(allowed) else request.deny()
+            } else request?.deny()
         }
     }
 
@@ -300,6 +314,24 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     settings.userAgentString = desktopUserAgent(settings.userAgentString); settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
+                        override fun onPermissionRequest(request: PermissionRequest) {
+                            val hostActivity = activity ?: run { request.deny(); return }
+                            val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                            val wantsMic = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                            val needed = mutableListOf<String>()
+                            if (wantsCamera && ContextCompat.checkSelfPermission(hostActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.CAMERA)
+                            if (wantsMic && ContextCompat.checkSelfPermission(hostActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.RECORD_AUDIO)
+                            if (needed.isEmpty()) {
+                                request.grant(request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray())
+                            } else {
+                                pendingWebPermission?.deny()
+                                pendingWebPermission = request
+                                hostActivity.requestPermissions(needed.toTypedArray(), 7301)
+                            }
+                        }
+                        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                            if (pendingWebPermission == request) pendingWebPermission = null
+                        }
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
                             val popup = WebView(ctx)
                             popup.settings.javaScriptEnabled = true
