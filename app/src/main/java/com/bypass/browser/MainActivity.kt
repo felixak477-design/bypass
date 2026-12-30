@@ -174,7 +174,6 @@ private fun BrowserHome() {
     val tabs = remember { mutableStateListOf(BrowserTab("https://www.google.com", "New tab")) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var address by remember { mutableStateOf(tabs[0].url) }
-    val desktopMode = true
     var pageTitle by remember { mutableStateOf("New tab") }
     var pageUrl by remember { mutableStateOf(tabs[0].url) }
     var canGoBack by remember { mutableStateOf(false) }
