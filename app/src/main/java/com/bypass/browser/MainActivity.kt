@@ -341,12 +341,16 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     webView = this
                     settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true; settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(true); settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false; settings.mediaPlaybackRequiresUserGesture = false
+                    settings.setSupportMultipleWindows(false); settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false; settings.mediaPlaybackRequiresUserGesture = false
                     settings.allowContentAccess = true; settings.allowFileAccess = false
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(ctx)
                     settings.userAgentString = if (desktopMode) desktopUserAgent(defaultUa) else defaultUa
+                    settings.setSupportMultipleWindows(false)
+                    settings.loadsImagesAutomatically = true
+                    settings.blockNetworkImage = false
+                    settings.cacheMode = WebSettings.LOAD_DEFAULT
                     // Chrome desktop-site layout: request desktop content, then fit the
                     // wide desktop viewport to the phone display with pinch zoom enabled.
                     settings.useWideViewPort = true
@@ -356,23 +360,6 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
-                        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
-                            val popup = WebView(ctx)
-                            popup.settings.javaScriptEnabled = true
-                            popup.settings.domStorageEnabled = true
-                            popup.settings.userAgentString = view.settings.userAgentString
-                            popup.webViewClient = object : WebViewClient() {
-                                override fun onPageStarted(popupView: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                                    view.loadUrl(url)
-                                    popupView.stopLoading()
-                                    popupView.destroy()
-                                }
-                            }
-                            val transport = resultMsg.obj as WebView.WebViewTransport
-                            transport.webView = popup
-                            resultMsg.sendToTarget()
-                            return true
-                        }
                         override fun onPermissionRequest(request: PermissionRequest) {
                             val hostActivity = activity ?: run { request.deny(); return }
                             val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
@@ -395,6 +382,9 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     }
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                        override fun onPageFinished(view: WebView, url: String) {
+                            android.util.Log.d("BYPASS-Web", "Page loaded: " + url)
+                        }
                         override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
                             if (request.isForMainFrame) android.util.Log.e("BYPASS-Web", "Page load error: " + error.description)
                         }
