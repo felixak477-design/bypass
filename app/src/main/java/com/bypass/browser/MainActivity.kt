@@ -404,7 +404,7 @@ private fun desktopUserAgent(defaultUa: String): String {
     // Match Chrome Android's "Request desktop site" identity: a real desktop
     // platform token and the same Chromium major version as the installed WebView.
     val chromeVersion = Regex("Chrome/([0-9.]+)").find(defaultUa)?.groupValues?.getOrNull(1) ?: "120.0.0.0"
-    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
 }
 
 
