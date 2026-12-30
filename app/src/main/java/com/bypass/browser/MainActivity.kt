@@ -84,6 +84,9 @@ class MainActivity : ComponentActivity() {
         pendingWebPermission = request
         webPermissionLauncher.launch(permissions)
     }
+    fun cancelWebPermission(request: PermissionRequest) {
+        if (pendingWebPermission == request) pendingWebPermission = null
+    }
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         pickedFileCallback?.invoke(uri)
@@ -336,7 +339,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                             }
                         }
                         override fun onPermissionRequestCanceled(request: PermissionRequest) {
-                            if (pendingWebPermission == request) pendingWebPermission = null
+                            (activity as? MainActivity)?.cancelWebPermission(request)
                         }
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
                             val popup = WebView(ctx)
