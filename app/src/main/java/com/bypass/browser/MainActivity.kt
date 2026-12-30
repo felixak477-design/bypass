@@ -503,6 +503,9 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         }
     }
     var player by remember { mutableStateOf<MediaController?>(null) }
+    var musicQueue by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(androidx.media3.common.Player.REPEAT_MODE_OFF) }
     var cameraOpen by remember { mutableStateOf(false) }
     val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) cameraOpen = true else Toast.makeText(context, "Camera permission is needed to take photos inside BYPASS.", Toast.LENGTH_LONG).show()
@@ -524,9 +527,15 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         controllerFuture.addListener({ try { player = controllerFuture.get() } catch (_: Exception) { } }, MoreExecutors.directExecutor())
         onDispose { MediaController.releaseFuture(controllerFuture) }
     }
-    LaunchedEffect(player, mediaUri) {
+    LaunchedEffect(player, mediaUri, musicQueue) {
         if (player != null && mediaUri != null && playable) {
-            player?.setMediaItem(MediaItem.fromUri(mediaUri))
+            val queue = musicQueue
+            if (mime.startsWith("audio/") && queue.isNotEmpty() && mediaUri in queue) {
+                val startIndex = queue.indexOf(mediaUri).coerceAtLeast(0)
+                player?.setMediaItems(queue.map { MediaItem.fromUri(it) }, startIndex, 0L)
+            } else player?.setMediaItem(MediaItem.fromUri(mediaUri))
+            player?.shuffleModeEnabled = shuffleEnabled
+            player?.repeatMode = repeatMode
             player?.prepare()
             player?.playWhenReady = true
         }
@@ -636,7 +645,10 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                     } else libraryItems
                     LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                         items(visibleItems, key = { it.uri.toString() }) { item ->
-                            Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(onClick = {
+                                if (section == "Songs") { musicQueue = visibleItems.map { it.uri }; onMediaSelected(item.uri) }
+                                else onMediaSelected(item.uri)
+                            }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(when(section) { "Songs" -> "♫"; "Images" -> "▧"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp, modifier = Modifier.width(38.dp))
                                     Column(Modifier.weight(1f)) {
@@ -736,7 +748,23 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                 AndroidView(modifier = Modifier.fillMaxWidth().height(100.dp), factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } }, update = { it.player = player })
             } else Text("Preparing background player…", color = Color.LightGray)
             Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
-            TextButton(onClick = { onMediaSelected(null); player?.stop() }) { Text("Close player") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled }) { Text(if (shuffleEnabled) "Shuffle ON" else "Shuffle", color = if (shuffleEnabled) Violet else SoftText) }
+                TextButton(onClick = {
+                    repeatMode = when (repeatMode) {
+                        androidx.media3.common.Player.REPEAT_MODE_OFF -> androidx.media3.common.Player.REPEAT_MODE_ALL
+                        androidx.media3.common.Player.REPEAT_MODE_ALL -> androidx.media3.common.Player.REPEAT_MODE_ONE
+                        else -> androidx.media3.common.Player.REPEAT_MODE_OFF
+                    }
+                    player?.repeatMode = repeatMode
+                }) { Text(when (repeatMode) {
+                    androidx.media3.common.Player.REPEAT_MODE_ALL -> "Repeat all"
+                    androidx.media3.common.Player.REPEAT_MODE_ONE -> "Repeat one"
+                    else -> "Repeat off"
+                }, color = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_OFF) SoftText else Violet) }
+            }
+            Text(if (musicQueue.isNotEmpty()) "Playing from " + musicQueue.size + "-song queue" else "Single track", color = Color.LightGray, fontSize = 11.sp)
+            TextButton(onClick = { onMediaSelected(null); player?.stop(); musicQueue = emptyList() }) { Text("Close player") }
         } else {
             Text("Selected file", color = Violet, fontSize = 18.sp)
             Text(mediaUri.lastPathSegment ?: "File", color = SoftText)
