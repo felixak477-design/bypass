@@ -3,6 +3,7 @@ package com.bypass.browser
 import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -18,6 +19,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.background
@@ -277,8 +281,14 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
     val image = mime.startsWith("image/")
-    val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) { onDispose { player.release() } }
+    var player by remember { mutableStateOf<MediaController?>(null) }
+    val controllerFuture = remember {
+        MediaController.Builder(context, SessionToken(context, ComponentName(context, MediaPlaybackService::class.java))).buildAsync()
+    }
+    DisposableEffect(controllerFuture) {
+        controllerFuture.addListener({ try { player = controllerFuture.get() } catch (_: Exception) { } }, MoreExecutors.directExecutor())
+        onDispose { MediaController.releaseFuture(controllerFuture) }
+    }
     Column(Modifier.fillMaxSize().background(Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("My files", color = SoftText, fontSize = 23.sp)
         Text("Photos, videos, music, documents and other files.", color = Color.LightGray, fontSize = 13.sp)
@@ -301,10 +311,16 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
             TextButton(onClick = { onMediaSelected(null) }) { Text("Close image") }
         } else if (playable) {
             Text(if (mime.startsWith("video/")) "Video player" else "Music player", color = Violet, fontSize = 18.sp)
-            AndroidView(modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 280.dp else 100.dp), factory = { ctx -> PlayerView(ctx).apply { player = player; useController = true } }, update = { it.player = player })
-            LaunchedEffect(mediaUri) { player.setMediaItem(MediaItem.fromUri(mediaUri)); player.prepare(); player.playWhenReady = true }
+            if (player != null) {
+                AndroidView(modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 280.dp else 100.dp), factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } }, update = { it.player = player })
+                LaunchedEffect(mediaUri, player) {
+                    mediaUri?.let { player?.setMediaItem(MediaItem.fromUri(it)); player?.prepare(); player?.playWhenReady = true }
+                }
+            } else {
+                Text("Preparing background player…", color = Color.LightGray)
+            }
             Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
-            TextButton(onClick = { onMediaSelected(null); player.stop() }) { Text("Close player") }
+            TextButton(onClick = { onMediaSelected(null); player?.stop() }) { Text("Close player") }
         } else {
             Text("Selected file", color = Violet, fontSize = 18.sp)
             Text(mediaUri.lastPathSegment ?: "File", color = SoftText)
