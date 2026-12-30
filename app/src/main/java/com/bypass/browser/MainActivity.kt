@@ -19,6 +19,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -189,7 +191,7 @@ private fun BrowserHome() {
                 trailingIcon = { TextButton(onClick = { navigate(address) }) { Text("GO") } }
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = canGoBack, onClick = { webView?.goBack() }) { Text("‹") }
             TextButton(enabled = canGoForward, onClick = { webView?.goForward() }) { Text("›") }
             TextButton(onClick = { webView?.reload() }) { Text("↻") }
@@ -211,7 +213,7 @@ private fun BrowserHome() {
                 Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show()
             }) { Text("☆") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             tabs.forEachIndexed { index, tab ->
                 TextButton(
                     onClick = {
