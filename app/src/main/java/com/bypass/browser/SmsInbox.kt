@@ -28,6 +28,7 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
     var messages by remember { mutableStateOf(emptyList<InboxSms>()) }
     var selected by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
+    var searchText by remember { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) {
         val list = mutableListOf<InboxSms>()
@@ -45,10 +46,12 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(selected ?: "Messages",color=Color(0xFFF4EEFF),fontSize=22.sp,modifier=Modifier.weight(1f))
             TextButton(onClick={reload++}) { Text("Refresh",color=Color(0xFFB56CFF)) }
-            if(selected!=null) TextButton(onClick={selected=null}) { Text("Inbox",color=Color(0xFFB56CFF)) }
+            if(selected!=null) TextButton(onClick={selected=null;searchText=""}) { Text("Inbox",color=Color(0xFFB56CFF)) }
         }
         if(selected==null) {
-            if(threads.isEmpty()) {
+            OutlinedTextField(value=searchText,onValueChange={searchText=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search number or message…")},shape=RoundedCornerShape(22.dp))
+            val filteredThreads = threads.filter { thread -> searchText.isBlank() || thread.address.contains(searchText,true) || thread.body.contains(searchText,true) }
+            if(filteredThreads.isEmpty()) {
                 Surface(color=Color(0xFF171126),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         Text("Your SMS inbox",color=Color(0xFFF4EEFF),fontSize=18.sp)
@@ -57,7 +60,7 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
                     }
                 }
             } else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(threads) { item ->
+                items(filteredThreads) { item ->
                     Surface(color=Color(0xFF171126),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().clickable { selected=item.address }) {
                         Column(Modifier.padding(14.dp)) {
                             Text(item.address,color=Color(0xFFB56CFF),fontSize=16.sp)
@@ -68,8 +71,10 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
             }
         } else {
             val thread=messages.filter { it.address==selected }.sortedBy { it.date }
+            OutlinedTextField(value=searchText,onValueChange={searchText=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search conversation…")},shape=RoundedCornerShape(22.dp))
+            val visibleThread = thread.filter { sms -> searchText.isBlank() || sms.body.contains(searchText,true) }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(thread) { sms ->
+                items(visibleThread) { sms ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(sms.type==Telephony.Sms.MESSAGE_TYPE_SENT) Arrangement.End else Arrangement.Start) {
                         Surface(color=if(sms.type==Telephony.Sms.MESSAGE_TYPE_SENT) Color(0xFF51258B) else Color(0xFF171126),shape=RoundedCornerShape(15.dp)) {
                             Text(sms.body,color=Color.White,modifier=Modifier.padding(12.dp))
