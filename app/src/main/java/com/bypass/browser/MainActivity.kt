@@ -363,7 +363,7 @@ private fun MediaHome(
         if (mediaUri != null && isPlayable) {
             Text("Now playing", color = Violet)
             AndroidView(
-                modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 1.dp),
+                modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 76.dp),
                 factory = { ctx -> PlayerView(ctx).apply { player = player; useController = true } },
                 update = { it.player = player }
             )
