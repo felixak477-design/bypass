@@ -10,6 +10,13 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.VideoRecordEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +57,9 @@ fun InternalCamera(onClose: () -> Unit, onOpenImage: (Uri) -> Unit) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var selectedMode by remember { mutableStateOf("AI CAM") }
     var latestPhoto by remember { mutableStateOf<Uri?>(null) }
+    var recording by remember { mutableStateOf<Recording?>(null) }
+    var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
+    var recordingNow by remember { mutableStateOf(false) }
 
     fun bindCamera() {
         val view = previewView ?: return
@@ -62,10 +72,13 @@ fun InternalCamera(onClose: () -> Unit, onOpenImage: (Uri) -> Unit) {
                 val imageCapture = ImageCapture.Builder()
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                     .build()
+                val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
+                val video = VideoCapture.withOutput(recorder)
                 provider.unbindAll()
-                val bound = provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+                val bound = provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture, video)
                 camera = bound
                 capture = imageCapture
+                videoCapture = video
                 bound.cameraControl.enableTorch(flashOn && lensFacing == CameraSelector.LENS_FACING_BACK)
                 bound.cameraControl.setZoomRatio(zoom)
                 ready = true
