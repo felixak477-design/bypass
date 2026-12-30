@@ -259,6 +259,10 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
         webView?.let { view ->
             val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(context)
             view.settings.userAgentString = if (desktopMode) desktopUserAgent(defaultUa) else defaultUa
+            view.settings.useWideViewPort = true
+            view.settings.loadWithOverviewMode = desktopMode
+            view.settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+            view.settings.textZoom = 100
             view.reload()
         }
         browserPrefs.edit().putBoolean("desktop_mode", desktopMode).apply()
@@ -342,8 +346,14 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(ctx)
                     settings.userAgentString = if (desktopMode) desktopUserAgent(defaultUa) else defaultUa
-                    settings.useWideViewPort = true; settings.loadWithOverviewMode = true
-                    settings.builtInZoomControls = true; settings.displayZoomControls = false
+                    // Chrome desktop-site layout: request desktop content, then fit the
+                    // wide desktop viewport to the phone display with pinch zoom enabled.
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+                    settings.textZoom = 100
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
                             val popup = WebView(ctx)
@@ -399,15 +409,11 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
 
 }
 
-private fun desktopUserAgent(defaultUa: String): String = defaultUa
-    .replace(Regex("\\(Linux; Android[^)]*\\)"), "(Windows NT 10.0; Win64; x64)")
-    .replace("; wv", "")
-    .replace(" Version/4.0", "")
-    .replace(" Mobile", "")
-
-private fun normalUserAgent(currentUa: String): String {
-    val marker = " (Windows NT 10.0; Win64; x64)"
-    return currentUa.replace(marker, " (Linux; Android 10; Mobile)")
+private fun desktopUserAgent(defaultUa: String): String {
+    // Match Chrome Android's "Request desktop site" identity: a real desktop
+    // platform token and the same Chromium major version as the installed WebView.
+    val chromeVersion = Regex("Chrome/([0-9.]+)").find(defaultUa)?.groupValues?.getOrNull(1) ?: "120.0.0.0"
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
 }
 
 
