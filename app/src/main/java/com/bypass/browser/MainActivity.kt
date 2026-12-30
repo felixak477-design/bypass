@@ -4,7 +4,6 @@ import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -335,8 +334,8 @@ private fun MediaHome(
     val context = androidx.compose.ui.platform.LocalContext.current
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
     val isPlayable = mime.startsWith("audio/") || mime.startsWith("video/")
-    val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) { onDispose { player.release() } }
+    val exoPlayer = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Files & media", color = SoftText, fontSize = 23.sp)
@@ -364,13 +363,13 @@ private fun MediaHome(
             Text("Now playing", color = Violet)
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 76.dp),
-                factory = { ctx -> PlayerView(ctx).apply { player = player; useController = true } },
-                update = { it.player = player }
+                factory = { ctx -> PlayerView(ctx).apply { setPlayer(exoPlayer); useController = true } },
+                update = { it.setPlayer(exoPlayer) }
             )
             LaunchedEffect(mediaUri) {
-                player.setMediaItem(MediaItem.fromUri(mediaUri))
-                player.prepare()
-                player.playWhenReady = true
+                exoPlayer.setMediaItem(MediaItem.fromUri(mediaUri))
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = true
             }
             Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
         } else {
