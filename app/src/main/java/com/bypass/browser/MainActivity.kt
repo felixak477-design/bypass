@@ -2,6 +2,8 @@ package com.bypass.browser
 
 import android.app.DownloadManager
 import android.app.role.RoleManager
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
@@ -19,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -358,6 +361,14 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
     val video = mime.startsWith("video/")
     var player by remember { mutableStateOf<MediaController?>(null) }
+    var cameraOpen by remember { mutableStateOf(false) }
+    val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) cameraOpen = true else Toast.makeText(context, "Camera permission is needed to take photos inside BYPASS.", Toast.LENGTH_LONG).show()
+    }
+    if (cameraOpen) {
+        InternalCamera(onClose = { cameraOpen = false })
+        return
+    }
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
