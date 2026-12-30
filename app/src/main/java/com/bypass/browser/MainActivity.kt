@@ -365,10 +365,6 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) cameraOpen = true else Toast.makeText(context, "Camera permission is needed to take photos inside BYPASS.", Toast.LENGTH_LONG).show()
     }
-    if (cameraOpen) {
-        InternalCamera(onClose = { cameraOpen = false })
-        return
-    }
     var controlsVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
@@ -405,6 +401,10 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     }
     DisposableEffect(Unit) {
         onDispose { activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    if (cameraOpen) {
+        InternalCamera(onClose = { cameraOpen = false })
+        return
     }
     Column(Modifier.fillMaxSize().background(Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!video || mediaUri == null) {
