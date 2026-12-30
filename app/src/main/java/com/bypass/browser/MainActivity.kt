@@ -294,7 +294,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     settings.allowContentAccess = true; settings.allowFileAccess = false
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.userAgentString = DESKTOP_UA; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
+                    settings.userAgentString = desktopUserAgent(settings.userAgentString); settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
@@ -303,7 +303,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                             popup.settings.domStorageEnabled = true
                             popup.settings.javaScriptCanOpenWindowsAutomatically = true
                             popup.settings.setSupportMultipleWindows(true)
-                            popup.settings.userAgentString = DESKTOP_UA
+                            popup.settings.userAgentString = desktopUserAgent(popup.settings.userAgentString)
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
                             popup.webViewClient = object : WebViewClient() {
@@ -344,7 +344,11 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
 
 }
 
-private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+private fun desktopUserAgent(defaultUa: String): String = defaultUa
+    .replace(Regex("\\(Linux; Android[^)]*\\)"), "(Windows NT 10.0; Win64; x64)")
+    .replace("; wv", "")
+    .replace(" Version/4.0", "")
+    .replace(" Mobile", "")
 
 @Composable
 private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, language: String) {
