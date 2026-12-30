@@ -140,9 +140,11 @@ private fun NameSetupScreen(onContinue: (String) -> Unit) {
 
 @Composable
 private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, language: String, onLanguage: (String) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onMakeDefaultSms: () -> Unit) {
+    var browsing by remember { mutableStateOf(false) }
+    val immersiveBrowser = tab == "Browser" && browsing
     Scaffold(
         containerColor = Ink,
-        topBar = {
+        topBar = { if (!immersiveBrowser) {
             Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("BYPASS", color = Violet, fontSize = 25.sp)
@@ -158,19 +160,19 @@ private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, langua
                     }
                 }
             }
-        },
-        bottomBar = {
+        } },
+        bottomBar = { if (!immersiveBrowser) {
             NavigationBar(containerColor = Panel) {
                 NavigationBarItem(selected = tab == "Messages", onClick = { onTab("Messages") }, icon = { Icon(Icons.Default.Message, null) }, label = { Text(tr(language, "Messages")) })
                 NavigationBarItem(selected = tab == "Browser", onClick = { onTab("Browser") }, icon = { Icon(Icons.Default.Language, null) }, label = { Text(tr(language, "Browser")) })
                 NavigationBarItem(selected = tab == "Media", onClick = { onTab("Media") }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text(tr(language, "Media")) })
             }
-        }
+        } }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Box(Modifier.fillMaxSize().padding(if (immersiveBrowser) PaddingValues(0.dp) else padding).then(if (immersiveBrowser) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))) {
             when (tab) {
                 "Messages" -> MessagesHome(onMakeDefaultSms, language)
-                "Browser" -> BrowserHome(language)
+                "Browser" -> BrowserHome(language, { browsing = it })
                 else -> MediaHome(mediaUri, onMediaSelected, onChooseFile, onGrantFolder, language)
             }
         }
@@ -190,7 +192,7 @@ private fun MessagesHome(onMakeDefaultSms: () -> Unit, language: String) {
 private data class BrowserTab(val url: String, val title: String)
 
 @Composable
-private fun BrowserHome(language: String) {
+private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? MainActivity
     var address by remember { mutableStateOf("") }
@@ -198,7 +200,8 @@ private fun BrowserHome(language: String) {
     var activeUrl by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val categories = listOf("For you", "Videos", "Pictures", "Music", "African", "News")
-    fun open(url: String) { activeUrl = url; webView?.loadUrl(url) }
+    fun open(url: String) { activeUrl = url; onBrowsingChange(true); webView?.loadUrl(url) }
+    LaunchedEffect(activeUrl) { onBrowsingChange(activeUrl != null) }
     fun search(raw: String) {
         val q = raw.trim()
         if (q.isNotEmpty()) open(if (q.startsWith("http://") || q.startsWith("https://")) q else if (q.contains(".") && !q.contains(" ")) "https://$q" else "https://www.google.com/search?q=" + Uri.encode(q))
@@ -254,7 +257,7 @@ private fun BrowserHome(language: String) {
                 TextButton(onClick = { webView?.goBack() }) { Text("‹ Back") }
                 TextButton(onClick = { webView?.reload() }) { Text("Reload") }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { activeUrl = null }) { Text("Home") }
+                TextButton(onClick = { activeUrl = null; onBrowsingChange(false) }) { Text("Home") }
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
