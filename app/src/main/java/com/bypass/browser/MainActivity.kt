@@ -33,6 +33,7 @@ import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -234,6 +235,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     var address by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("For you") }
     val browserPrefs = remember { context.getSharedPreferences("bypass_browser", Context.MODE_PRIVATE) }
+    var desktopMode by remember { mutableStateOf(browserPrefs.getBoolean("desktop_mode", true)) }
     var activeUrl by remember { mutableStateOf(browserPrefs.getString("last_url", null)) }
     var bookmarks by remember { mutableStateOf(browserPrefs.getStringSet("bookmarks", emptySet())?.toList().orEmpty()) }
     var history by remember { mutableStateOf(browserPrefs.getString("history", "")?.split("\\n")?.filter { it.isNotBlank() }?.distinct().orEmpty()) }
@@ -253,6 +255,14 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     val categories = listOf("For you", "Videos", "Pictures", "Music", "African", "News")
     fun open(url: String) { activeUrl = url; address = url; browserPrefs.edit().putString("last_url", url).apply(); history = (listOf(url) + history).distinct().take(100); browserPrefs.edit().putString("history", history.joinToString("\\n")).apply(); onBrowsingChange(true); webView?.loadUrl(url) }
     LaunchedEffect(activeUrl) { onBrowsingChange(activeUrl != null) }
+    LaunchedEffect(desktopMode) {
+        webView?.let { view ->
+            val ua = view.settings.userAgentString
+            view.settings.userAgentString = if (desktopMode) desktopUserAgent(ua) else normalUserAgent(ua)
+            view.reload()
+        }
+        browserPrefs.edit().putBoolean("desktop_mode", desktopMode).apply()
+    }
     fun search(raw: String) {
         val q = raw.trim()
         if (q.isNotEmpty()) open(if (q.startsWith("http://") || q.startsWith("https://")) q else if (q.contains(".") && !q.contains(" ")) "https://$q" else "https://www.google.com/search?q=" + Uri.encode(q))
@@ -309,6 +319,14 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                 TextButton(onClick = { webView?.reload() }) { Text("Reload") }
                 TextButton(onClick = { webView?.zoomOut() }) { Text("A−", color = Violet) }
                 TextButton(onClick = { webView?.zoomIn() }) { Text("A+", color = Violet) }
+                var modeMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { modeMenu = true }) { Text(if (desktopMode) "Desktop ▾" else "Normal ▾", color = Violet) }
+                    DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
+                        DropdownMenuItem(text = { Text("Desktop site") }, onClick = { desktopMode = true; modeMenu = false })
+                        DropdownMenuItem(text = { Text("Normal mobile site") }, onClick = { desktopMode = false; modeMenu = false })
+                    }
+                }
                 TextButton(onClick = { activeUrl?.let { bookmarks = (bookmarks + it).distinct(); browserPrefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply(); Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show() } }) { Text("☆ Save", color = Violet) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { activeUrl = null; onBrowsingChange(false) }) { Text("Home") }
@@ -322,7 +340,8 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     settings.allowContentAccess = true; settings.allowFileAccess = false
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.userAgentString = desktopUserAgent(settings.userAgentString); settings.useWideViewPort = true; settings.loadWithOverviewMode = true
+                    settings.userAgentString = if (desktopMode) desktopUserAgent(settings.userAgentString) else settings.userAgentString
+                    settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
                         override fun onPermissionRequest(request: PermissionRequest) {
@@ -395,6 +414,11 @@ private fun desktopUserAgent(defaultUa: String): String = defaultUa
     .replace("; wv", "")
     .replace(" Version/4.0", "")
     .replace(" Mobile", "")
+
+private fun normalUserAgent(currentUa: String): String {
+    val marker = " (Windows NT 10.0; Win64; x64)"
+    return currentUa.replace(marker, " (Linux; Android 10; Mobile)")
+}
 
 
 private data class SongPlaylist(val name: String, val songs: List<String>)
@@ -474,6 +498,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
     val video = mime.startsWith("video/")
     var section by remember { mutableStateOf("Videos") }
+    var mediaSearch by remember { mutableStateOf("") }
     var libraryItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
     var sideVideoItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
@@ -561,15 +586,6 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     }
     Column(Modifier.fillMaxSize().background(Ink), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mediaUri == null) {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 5.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(when(section) { "Images" -> "Pictures"; "Songs" -> "Music"; "Files" -> "Files"; else -> "Videos" }, color = SoftText, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { section = "Songs"; activePlaylist = null }) { Text("♫", color = Violet, fontSize = 23.sp) }
-                    IconButton(onClick = { section = "Files"; activePlaylist = null }) { Text("▣", color = Violet, fontSize = 22.sp) }
-                    IconButton(onClick = { section = "Videos"; activePlaylist = null }) { Text("◷", color = Violet, fontSize = 22.sp) }
-                    IconButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) cameraOpen = true else cameraPermission.launch(Manifest.permission.CAMERA) }) { Text("⌕", color = Violet, fontSize = 25.sp) }
-                }
-            }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf("All", "Songs", "Files", "Videos").forEach { item ->
                     val target = if (item == "All") "Videos" else item
@@ -583,6 +599,16 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                     }
                 }
             }
+            OutlinedTextField(
+                value = mediaSearch,
+                onValueChange = { mediaSearch = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                singleLine = true,
+                placeholder = { Text("Search file name…", color = Color.LightGray, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Language, contentDescription = "Search files", tint = Violet) },
+                shape = RoundedCornerShape(22.dp),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Panel, focusedContainerColor = Panel, unfocusedTextColor = SoftText, focusedTextColor = SoftText)
+            )
             if (section == "Videos" && libraryItems.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Shorts", color = SoftText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic)
@@ -642,10 +668,14 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                     }
                 }
                 else -> {
-                    val visibleItems = if (section == "Songs" && activePlaylist != null) {
+                    val playlistItems = if (section == "Songs" && activePlaylist != null) {
                         val selected = playlists.firstOrNull { it.name == activePlaylist }?.songs.orEmpty().toSet()
                         libraryItems.filter { it.uri.toString() in selected }
                     } else libraryItems
+                    val query = mediaSearch.trim()
+                    val visibleItems = if (query.isBlank()) playlistItems else playlistItems.filter { item ->
+                        item.name.contains(query, ignoreCase = true) || item.name.split(Regex("[^A-Za-z0-9]+")).any { it.startsWith(query, ignoreCase = true) }
+                    }
                     LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
                         items(visibleItems, key = { it.uri.toString() }) { item ->
                             Surface(onClick = {
