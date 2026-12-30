@@ -392,6 +392,36 @@ private fun desktopUserAgent(defaultUa: String): String = defaultUa
     .replace(" Mobile", "")
 
 
+private data class SongPlaylist(val name: String, val songs: List<String>)
+
+private fun readSongPlaylists(context: Context): List<SongPlaylist> {
+    val raw = context.getSharedPreferences("bypass_playlists", Context.MODE_PRIVATE).getString("playlists", "[]") ?: "[]"
+    return try {
+        val array = org.json.JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name").trim()
+            if (name.isBlank()) null else {
+                val songs = item.optJSONArray("songs") ?: org.json.JSONArray()
+                SongPlaylist(name, (0 until songs.length()).map { songs.optString(it) }.filter { it.isNotBlank() })
+            }
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun saveSongPlaylists(context: Context, playlists: List<SongPlaylist>) {
+    val array = org.json.JSONArray()
+    playlists.forEach { playlist ->
+        val item = org.json.JSONObject()
+        item.put("name", playlist.name)
+        val songs = org.json.JSONArray()
+        playlist.songs.forEach { songs.put(it) }
+        item.put("songs", songs)
+        array.put(item)
+    }
+    context.getSharedPreferences("bypass_playlists", Context.MODE_PRIVATE).edit().putString("playlists", array.toString()).apply()
+}
+
 private data class MediaLibraryItem(val uri: Uri, val name: String, val dateLabel: String, val size: Long)
 
 private fun loadMediaLibrary(context: Context, section: String): List<MediaLibraryItem> {
@@ -441,6 +471,12 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     var section by remember { mutableStateOf("Songs") }
     var libraryItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
+    val playlistPrefs = remember { context.getSharedPreferences("bypass_playlists", Context.MODE_PRIVATE) }
+    var playlists by remember { mutableStateOf(readSongPlaylists(context)) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var songToAdd by remember { mutableStateOf<MediaLibraryItem?>(null) }
+    var activePlaylist by remember { mutableStateOf<String?>(null) }
     var permissionReady by remember { mutableStateOf(false) }
     val mediaPermissions = remember {
         if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
@@ -520,9 +556,28 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (section == "Songs") "All songs" else "All ${section.lowercase()}", color = SoftText, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text(if (section == "Songs") (activePlaylist ?: "All songs") else "All ${section.lowercase()}", color = SoftText, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                if (section == "Songs") {
+                    TextButton(onClick = { newPlaylistName = ""; showCreatePlaylist = true }) { Text("+ Playlist", color = Violet) }
+                }
                 Text("Newest first", color = Color.LightGray, fontSize = 11.sp)
                 TextButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) cameraOpen = true else cameraPermission.launch(Manifest.permission.CAMERA) }) { Text("📷 Camera", color = Violet) }
+            }
+            if (section == "Songs" && activePlaylist == null && playlists.isNotEmpty()) {
+                Text("Your playlists", color = Violet, fontSize = 14.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    playlists.forEach { playlist ->
+                        Surface(onClick = { activePlaylist = playlist.name }, color = Panel, shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Text("♫  ${playlist.name}", color = SoftText, maxLines = 1)
+                                Text("${playlist.songs.size} songs", color = Color.LightGray, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            if (section == "Songs" && activePlaylist != null) {
+                TextButton(onClick = { activePlaylist = null }) { Text("← All songs", color = Violet) }
             }
             when {
                 !permissionReady -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -539,16 +594,26 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                         if (section == "Files") TextButton(onClick = { onChooseFile { onMediaSelected(it) } }) { Text("Open a file from another location", color = Violet) }
                     }
                 }
-                else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-                    items(libraryItems, key = { it.uri.toString() }) { item ->
-                        Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(when(section) { "Songs" -> "♫"; "Images" -> "▧"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp, modifier = Modifier.width(38.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.name, color = SoftText, maxLines = 1, fontSize = 14.sp)
-                                    Text(item.dateLabel + if (item.size > 0) " · " + android.text.format.Formatter.formatShortFileSize(context, item.size) else "", color = Color.LightGray, fontSize = 11.sp)
+                else -> {
+                    val visibleItems = if (section == "Songs" && activePlaylist != null) {
+                        val selected = playlists.firstOrNull { it.name == activePlaylist }?.songs.orEmpty().toSet()
+                        libraryItems.filter { it.uri.toString() in selected }
+                    } else libraryItems
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                        items(visibleItems, key = { it.uri.toString() }) { item ->
+                            Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(when(section) { "Songs" -> "♫"; "Images" -> "▧"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp, modifier = Modifier.width(38.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, color = SoftText, maxLines = 1, fontSize = 14.sp)
+                                        Text(item.dateLabel + if (item.size > 0) " · " + android.text.format.Formatter.formatShortFileSize(context, item.size) else "", color = Color.LightGray, fontSize = 11.sp)
+                                    }
+                                    if (section == "Songs" && activePlaylist == null) {
+                                        TextButton(onClick = { songToAdd = item }) { Text("+", color = Violet, fontSize = 22.sp) }
+                                    } else {
+                                        Text("›", color = Violet, fontSize = 24.sp)
+                                    }
                                 }
-                                Text("›", color = Violet, fontSize = 24.sp)
                             }
                         }
                     }
@@ -639,5 +704,50 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                 TextButton(onClick = { onMediaSelected(null) }) { Text("Close") }
             }
         }
+    }
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false },
+            title = { Text("Create playlist", color = SoftText) },
+            text = { OutlinedTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it }, label = { Text("Playlist name") }, singleLine = true) },
+            containerColor = Panel,
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleanName = newPlaylistName.trim()
+                    if (cleanName.isNotBlank() && playlists.none { it.name.equals(cleanName, ignoreCase = true) }) {
+                        playlists = playlists + SongPlaylist(cleanName, emptyList())
+                        saveSongPlaylists(context, playlists)
+                        activePlaylist = cleanName
+                        showCreatePlaylist = false
+                    } else if (cleanName.isNotBlank()) {
+                        Toast.makeText(context, "A playlist with that name already exists.", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Create", color = Violet) }
+            },
+            dismissButton = { TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancel", color = SoftText) } }
+        )
+    }
+    songToAdd?.let { song ->
+        AlertDialog(
+            onDismissRequest = { songToAdd = null },
+            title = { Text("Add to playlist", color = SoftText) },
+            text = {
+                if (playlists.isEmpty()) Text("Create a playlist first.", color = SoftText)
+                else Column {
+                    playlists.forEach { playlist ->
+                        TextButton(onClick = {
+                            playlists = playlists.map { current ->
+                                if (current.name == playlist.name && song.uri.toString() !in current.songs) current.copy(songs = current.songs + song.uri.toString()) else current
+                            }
+                            saveSongPlaylists(context, playlists)
+                            songToAdd = null
+                            Toast.makeText(context, "Added to ${playlist.name}", Toast.LENGTH_SHORT).show()
+                        }, modifier = Modifier.fillMaxWidth()) { Text(playlist.name, color = SoftText) }
+                    }
+                }
+            },
+            containerColor = Panel,
+            confirmButton = { TextButton(onClick = { songToAdd = null }) { Text("Close", color = Violet) } }
+        )
     }
 }
