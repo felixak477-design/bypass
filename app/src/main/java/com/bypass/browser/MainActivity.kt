@@ -218,7 +218,7 @@ private fun BrowserHome(language: String) {
                 categories.forEach { item -> FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) }) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                listOf(Triple("▶","YouTube","https://m.youtube.com"),Triple("◉","WhatsApp","https://web.whatsapp.com"),Triple("f","Facebook","https://m.facebook.com"),Triple("◎","Instagram","https://www.instagram.com"),Triple("G","Google","https://www.google.com")).forEach { item ->
+                listOf(Triple("▶","YouTube","https://m.youtube.com"),Triple("◉","WhatsApp","https://web.whatsapp.com"),Triple("f","Facebook","https://www.facebook.com"),Triple("✉","Messenger","https://www.messenger.com"),Triple("◎","Instagram","https://www.instagram.com"),Triple("G","Google","https://www.google.com")).forEach { item ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(58.dp)) {
                         Surface(onClick = { open(item.third) }, shape = RoundedCornerShape(17.dp), color = Color.White, modifier = Modifier.size(52.dp)) {
                             Box(contentAlignment = Alignment.Center) { Text(item.first, color = Color(0xFF6D35D4), fontSize = 25.sp) }
@@ -261,10 +261,19 @@ private fun BrowserHome(language: String) {
                     webView = this
                     settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true; settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(true); settings.mediaPlaybackRequiresUserGesture = false
+                    settings.setSupportMultipleWindows(false); settings.mediaPlaybackRequiresUserGesture = false
+                    settings.allowContentAccess = true; settings.allowFileAccess = false
+                    android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                    android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     settings.userAgentString = DESKTOP_UA; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
-                    webChromeClient = WebChromeClient(); webViewClient = WebViewClient()
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                        override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                            if (request.isForMainFrame) android.util.Log.e("BYPASS-Web", "Page load error: " + error.description)
+                        }
+                    }
                     setDownloadListener(DownloadListener { url, userAgent, disposition, mime, _ -> activity?.downloadFile(url,userAgent,disposition,mime) })
                     loadUrl(activeUrl!!)
                 }
