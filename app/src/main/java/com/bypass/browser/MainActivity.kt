@@ -543,7 +543,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         onDispose { activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
     if (cameraOpen) {
-        InternalCamera(onClose = { cameraOpen = false })
+        InternalCamera(onClose = { cameraOpen = false }, onOpenImage = { uri -> cameraOpen = false; onMediaSelected(uri) })
         return
     }
     Column(Modifier.fillMaxSize().background(Ink), verticalArrangement = Arrangement.spacedBy(8.dp)) {
