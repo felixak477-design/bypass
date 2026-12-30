@@ -25,6 +25,8 @@ import com.google.common.util.concurrent.MoreExecutors
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -171,7 +173,7 @@ private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, langua
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(if (immersiveBrowser) PaddingValues(0.dp) else padding).then(if (immersiveBrowser) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 6.dp))) {
             when (tab) {
-                "Messages" -> MessagesHome(onMakeDefaultSms, language)
+                "Messages" -> SmsInbox(onMakeDefaultSms)
                 "Browser" -> BrowserHome(language, { browsing = it })
                 else -> MediaHome(mediaUri, onMediaSelected, onChooseFile, onGrantFolder, language)
             }
@@ -258,7 +260,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth().background(Color.White), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Panel.copy(alpha = 0.94f)), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { webView?.goBack() }) { Text("‹ Back") }
                 TextButton(onClick = { webView?.reload() }) { Text("Reload") }
                 TextButton(onClick = { activeUrl?.let { bookmarks = (bookmarks + it).distinct(); browserPrefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply(); Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show() } }) { Text("☆ Save", color = Violet) }
