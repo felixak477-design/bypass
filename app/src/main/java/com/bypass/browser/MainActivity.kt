@@ -174,7 +174,7 @@ private fun BrowserHome() {
     val tabs = remember { mutableStateListOf(BrowserTab("https://www.google.com", "New tab")) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var address by remember { mutableStateOf(tabs[0].url) }
-    var desktopMode by remember { mutableStateOf(false) }
+    val desktopMode = true
     var pageTitle by remember { mutableStateOf("New tab") }
     var pageUrl by remember { mutableStateOf(tabs[0].url) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -213,13 +213,7 @@ private fun BrowserHome() {
                 val tab = BrowserTab("https://www.google.com", "New tab")
                 tabs.add(tab); selectedTab = tabs.lastIndex; address = tab.url; navigate(tab.url)
             }) { Text("+ Tab") }
-            TextButton(onClick = {
-                desktopMode = !desktopMode
-                webView?.settings?.userAgentString = if (desktopMode) DESKTOP_UA else null
-                webView?.settings?.useWideViewPort = true
-                webView?.settings?.loadWithOverviewMode = desktopMode
-                webView?.reload()
-            }) { Text(if (desktopMode) "Desktop ✓" else "Desktop") }
+            Text("Desktop mode: ON", color = Violet, fontSize = 12.sp)
             TextButton(onClick = { libraryType = "Bookmarks"; showLibrary = true }) { Text("Saved") }
             TextButton(onClick = {
                 val item = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
@@ -256,6 +250,7 @@ private fun BrowserHome() {
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.setSupportMultipleWindows(true)
                     settings.mediaPlaybackRequiresUserGesture = false
+                    settings.userAgentString = DESKTOP_UA
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true
