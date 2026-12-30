@@ -67,6 +67,23 @@ class MainActivity : ComponentActivity() {
     private val smsRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
     private var pickedFileCallback: ((Uri?) -> Unit)? = null
     private var pendingWebPermission: PermissionRequest? = null
+    private val webPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val request = pendingWebPermission
+        pendingWebPermission = null
+        if (request != null) {
+            val grantedResources = mutableListOf<String>()
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources &&
+                results[Manifest.permission.CAMERA] == true) grantedResources.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in request.resources &&
+                results[Manifest.permission.RECORD_AUDIO] == true) grantedResources.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+            if (grantedResources.isNotEmpty()) request.grant(grantedResources.toTypedArray()) else request.deny()
+        }
+    }
+    fun requestWebPermissions(request: PermissionRequest, permissions: Array<String>) {
+        pendingWebPermission?.deny()
+        pendingWebPermission = request
+        webPermissionLauncher.launch(permissions)
+    }
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         pickedFileCallback?.invoke(uri)
@@ -75,18 +92,6 @@ class MainActivity : ComponentActivity() {
         uri?.let {
             contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             Toast.makeText(this, "Folder access granted", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7301) {
-            val request = pendingWebPermission
-            pendingWebPermission = null
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && request != null) {
-                val allowed = request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray()
-                if (allowed.isNotEmpty()) request.grant(allowed) else request.deny()
-            } else request?.deny()
         }
     }
 
@@ -325,9 +330,9 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                             if (needed.isEmpty()) {
                                 request.grant(request.resources.filter { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray())
                             } else {
-                                pendingWebPermission?.deny()
-                                pendingWebPermission = request
-                                hostActivity.requestPermissions(needed.toTypedArray(), 7301)
+                                val mainActivity = hostActivity as? MainActivity
+                                if (mainActivity == null) request.deny()
+                                else mainActivity.requestWebPermissions(request, needed.toTypedArray())
                             }
                         }
                         override fun onPermissionRequestCanceled(request: PermissionRequest) {
