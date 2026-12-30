@@ -70,7 +70,7 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
                 }
             }
         } else {
-            val thread=messages.filter { it.address==selected }.sortedBy { it.date }
+            val thread=messages.filter { it.address==selected }.sortedByDescending { it.date }
             OutlinedTextField(value=searchText,onValueChange={searchText=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search conversation…")},shape=RoundedCornerShape(22.dp))
             val visibleThread = thread.filter { sms -> searchText.isBlank() || sms.body.contains(searchText,true) }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
