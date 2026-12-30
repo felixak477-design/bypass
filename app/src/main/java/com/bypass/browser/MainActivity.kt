@@ -257,8 +257,8 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     LaunchedEffect(activeUrl) { onBrowsingChange(activeUrl != null) }
     LaunchedEffect(desktopMode) {
         webView?.let { view ->
-            val ua = view.settings.userAgentString
-            view.settings.userAgentString = if (desktopMode) desktopUserAgent(ua) else normalUserAgent(ua)
+            val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(context)
+            view.settings.userAgentString = if (desktopMode) desktopUserAgent(defaultUa) else defaultUa
             view.reload()
         }
         browserPrefs.edit().putBoolean("desktop_mode", desktopMode).apply()
@@ -336,14 +336,32 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                     webView = this
                     settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
                     settings.loadsImagesAutomatically = true; settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(false); settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false; settings.mediaPlaybackRequiresUserGesture = false
+                    settings.setSupportMultipleWindows(true); settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false; settings.mediaPlaybackRequiresUserGesture = false
                     settings.allowContentAccess = true; settings.allowFileAccess = false
                     android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.userAgentString = if (desktopMode) desktopUserAgent(settings.userAgentString) else settings.userAgentString
+                    val defaultUa = android.webkit.WebSettings.getDefaultUserAgent(ctx)
+                    settings.userAgentString = if (desktopMode) desktopUserAgent(defaultUa) else defaultUa
                     settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true; settings.displayZoomControls = false
                     webChromeClient = object : WebChromeClient() {
+                        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                            val popup = WebView(ctx)
+                            popup.settings.javaScriptEnabled = true
+                            popup.settings.domStorageEnabled = true
+                            popup.settings.userAgentString = view.settings.userAgentString
+                            popup.webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(popupView: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                    view.loadUrl(url)
+                                    popupView.stopLoading()
+                                    popupView.destroy()
+                                }
+                            }
+                            val transport = resultMsg.obj as WebView.WebViewTransport
+                            transport.webView = popup
+                            resultMsg.sendToTarget()
+                            return true
+                        }
                         override fun onPermissionRequest(request: PermissionRequest) {
                             val hostActivity = activity ?: run { request.deny(); return }
                             val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
@@ -581,25 +599,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                 shape = RoundedCornerShape(22.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Panel, focusedContainerColor = Panel, unfocusedTextColor = SoftText, focusedTextColor = SoftText)
             )
-            if (section == "Videos" && libraryItems.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Shorts", color = SoftText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic)
-                    Text("›", color = Color.LightGray, fontSize = 27.sp)
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 22.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    libraryItems.take(8).forEach { item ->
-                        Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.width(112.dp).height(150.dp)) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                                Text("▶", color = Color.White, fontSize = 26.sp, modifier = Modifier.align(Alignment.Center))
-                                Text(item.dateLabel, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
-                            }
-                        }
-                    }
-                }
-                Text("Videos", color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 22.dp, top = 2.dp))
-            } else {
-                Text(when(section) { "Songs" -> "Music"; "Images" -> "Pictures"; "Files" -> "Files"; else -> "Videos" }, color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 22.dp, top = 5.dp))
-            }
+            Text(when(section) { "Songs" -> "Music"; "Images" -> "Pictures"; "Files" -> "Files"; else -> "Videos" }, color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 22.dp, top = 5.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (section == "Songs") (activePlaylist ?: "All songs") else "All ${section.lowercase()}", color = SoftText, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
                 if (section == "Songs") {
