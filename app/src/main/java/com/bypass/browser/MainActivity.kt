@@ -475,6 +475,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val video = mime.startsWith("video/")
     var section by remember { mutableStateOf("Videos") }
     var libraryItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
+    var sideVideoItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
     val playlistPrefs = remember { context.getSharedPreferences("bypass_playlists", Context.MODE_PRIVATE) }
     var playlists by remember { mutableStateOf(readSongPlaylists(context)) }
@@ -499,6 +500,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         if (permissionReady) {
             libraryLoading = true
             libraryItems = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadMediaLibrary(context, section) }
+            if (section == "Images") sideVideoItems = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadMediaLibrary(context, "Videos") }
             libraryLoading = false
         }
     }
@@ -665,9 +667,26 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                                         Text(item.name, color = SoftText, maxLines = 1, fontSize = 14.sp)
                                         Text(item.dateLabel + if (item.size > 0) " · " + android.text.format.Formatter.formatShortFileSize(context, item.size) else "", color = Color.LightGray, fontSize = 11.sp)
                                     }
+                                    if (section == "Images") {
+                                        val sideVideo = sideVideoItems.getOrNull(visibleItems.indexOf(item))
+                                        if (sideVideo != null) {
+                                            Box(Modifier.size(width = 58.dp, height = 68.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF211638)).clickable { onMediaSelected(sideVideo.uri) }) {
+                                                AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                                                    android.widget.ImageView(ctx).apply {
+                                                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                                                            try { setImageBitmap(ctx.contentResolver.loadThumbnail(sideVideo.uri, android.util.Size(180, 220), null)) }
+                                                            catch (_: Exception) { setImageURI(sideVideo.uri) }
+                                                        } else setImageURI(sideVideo.uri)
+                                                    }
+                                                })
+                                                Text("▶", color = Color.White, fontSize = 21.sp, modifier = Modifier.align(Alignment.Center))
+                                            }
+                                        }
+                                    }
                                     if (section == "Songs" && activePlaylist == null) {
                                         TextButton(onClick = { songToAdd = item }) { Text("+", color = Violet, fontSize = 22.sp) }
-                                    } else {
+                                    } else if (section != "Images") {
                                         Text("›", color = Violet, fontSize = 24.sp)
                                     }
                                 }
