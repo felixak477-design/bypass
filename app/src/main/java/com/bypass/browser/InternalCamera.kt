@@ -71,7 +71,7 @@ fun InternalCamera(onClose: () -> Unit, onOpenImage: (Uri) -> Unit) {
                 val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 val imageCapture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .build()
                 val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
                 val video = VideoCapture.withOutput(recorder)
