@@ -191,33 +191,39 @@ fun InternalCamera(onClose: () -> Unit, onOpenImage: (Uri) -> Unit) {
                 }
 
                 Box(
-                    Modifier.size(104.dp).clip(CircleShape).background(Color.White).padding(5.dp)
-                        .clip(CircleShape).background(Color.Black).padding(3.dp)
-                        .clip(CircleShape).background(Color.White)
+                    Modifier.size(104.dp).clip(CircleShape).background(if (recordingNow) Color.Red else Color.White).padding(5.dp)
+                        .clip(CircleShape).background(Color.Black).padding(3.dp).clip(CircleShape).background(if (recordingNow) Color.Red else Color.White)
                         .clickable {
-                            val imageCapture = capture
-                            if (imageCapture == null) {
-                                Toast.makeText(context, "Camera is starting", Toast.LENGTH_SHORT).show()
-                            } else {
-                                val name = "BYPASS_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
-                                val values = ContentValues().apply {
-                                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BYPASS")
+                            if (selectedMode == "Video") {
+                                if (recordingNow) { recording?.stop(); recording = null; recordingNow = false }
+                                else {
+                                    val video = videoCapture
+                                    if (video != null) {
+                                        val name = "BYPASS_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+                                        val values = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, name); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4"); put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/BYPASS") }
+                                        val output = MediaStoreOutputOptions.Builder(context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(values).build()
+                                        recording = video.output.prepareRecording(context, output).start(ContextCompat.getMainExecutor(context)) { event ->
+                                            if (event is VideoRecordEvent.Start) recordingNow = true
+                                            if (event is VideoRecordEvent.Finalize) {
+                                                recordingNow = false; recording = null
+                                                if (!event.hasError()) { latestPhoto = event.outputResults.outputUri; Toast.makeText(context, "Video saved to Movies/BYPASS", Toast.LENGTH_SHORT).show() }
+                                                else Toast.makeText(context, "Video recording failed", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    } else Toast.makeText(context, "Camera is starting", Toast.LENGTH_SHORT).show()
                                 }
-                                val options = ImageCapture.OutputFileOptions.Builder(
-                                    context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
-                                ).build()
-                                imageCapture.takePicture(options, ContextCompat.getMainExecutor(context),
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                                            result.savedUri?.let { latestPhoto = it }
-                                            Toast.makeText(context, "Photo saved to Pictures/BYPASS", Toast.LENGTH_SHORT).show()
-                                        }
-                                        override fun onError(exception: ImageCaptureException) {
-                                            Toast.makeText(context, "Couldn't save photo: ${exception.message}", Toast.LENGTH_LONG).show()
-                                        }
+                            } else {
+                                val imageCapture = capture
+                                if (imageCapture == null) Toast.makeText(context, "Camera is starting", Toast.LENGTH_SHORT).show()
+                                else {
+                                    val name = "BYPASS_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+                                    val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg"); put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BYPASS") }
+                                    val options = ImageCapture.OutputFileOptions.Builder(context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
+                                    imageCapture.takePicture(options, ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
+                                        override fun onImageSaved(result: ImageCapture.OutputFileResults) { result.savedUri?.let { latestPhoto = it }; Toast.makeText(context, "Photo saved to Pictures/BYPASS", Toast.LENGTH_SHORT).show() }
+                                        override fun onError(exception: ImageCaptureException) { Toast.makeText(context, "Could not save photo: ${exception.message}", Toast.LENGTH_LONG).show() }
                                     })
+                                }
                             }
                         }
                 )
