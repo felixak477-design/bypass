@@ -471,7 +471,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
     val video = mime.startsWith("video/")
-    var section by remember { mutableStateOf("Songs") }
+    var section by remember { mutableStateOf("Videos") }
     var libraryItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
     var libraryLoading by remember { mutableStateOf(false) }
     val playlistPrefs = remember { context.getSharedPreferences("bypass_playlists", Context.MODE_PRIVATE) }
@@ -546,20 +546,50 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         InternalCamera(onClose = { cameraOpen = false })
         return
     }
-    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(Ink), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mediaUri == null) {
-            Text("Media library", color = SoftText, fontSize = 23.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("Songs", "Images", "Videos", "Files").forEach { item ->
-                    Column(Modifier.weight(1f).clickable { section = item }.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(item, color = if (section == item) Violet else Color.LightGray, fontSize = 13.sp, maxLines = 1)
-                        Spacer(Modifier.height(9.dp))
-                        Box(Modifier.fillMaxWidth().height(3.dp).background(if (section == item) Violet else Color.Transparent, RoundedCornerShape(4.dp)))
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("BYPASS", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("♫", color = if (section == "Songs") Color(0xFFFFD36A) else Color.LightGray, fontSize = 25.sp, modifier = Modifier.clickable { section = "Songs" })
+                    Text("▣", color = Color.LightGray, fontSize = 25.sp, modifier = Modifier.clickable { section = "Files" })
+                    Text("◷", color = Color.LightGray, fontSize = 25.sp)
+                    Text("⌕", color = Color.LightGray, fontSize = 30.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf("All", "Songs", "Files", "Videos").forEach { item ->
+                    val target = if (item == "All") "Videos" else item
+                    Surface(onClick = { section = target; activePlaylist = null }, color = if ((item == "All" && section == "Videos") || item == section) Color(0xFFE63B08) else Color(0xFF1B1B1D), shape = RoundedCornerShape(28.dp)) {
+                        Row(Modifier.padding(horizontal = 19.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(when(item) { "All" -> "▦"; "Songs" -> "♫"; "Files" -> "▱"; else -> "▣" }, color = if ((item == "All" && section == "Videos") || item == section) Color.Black else Color.LightGray, fontSize = 17.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(item, color = if ((item == "All" && section == "Videos") || item == section) Color.Black else Color.LightGray, fontSize = 14.sp)
+                        }
                     }
                 }
             }
+            if (section == "Videos" && libraryItems.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Shorts", color = SoftText, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic)
+                    Text("›", color = Color.LightGray, fontSize = 27.sp)
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 22.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    libraryItems.take(8).forEach { item ->
+                        Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.width(112.dp).height(150.dp)) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                                Text("▶", color = Color.White, fontSize = 26.sp, modifier = Modifier.align(Alignment.Center))
+                                Text(item.dateLabel, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(9.dp))
+                            }
+                        }
+                    }
+                }
+                Text("Videos", color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 22.dp, top = 2.dp))
+            } else {
+                Text(when(section) { "Songs" -> "Music"; "Images" -> "Pictures"; "Files" -> "Files"; else -> "Videos" }, color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 22.dp, top = 5.dp))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (section == "Songs") (activePlaylist ?: "All songs") else "All ${section.lowercase()}", color = SoftText, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text(if (section == "Songs") (activePlaylist ?: "All songs") else "All ${section.lowercase()}", color = SoftText, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
                 if (section == "Songs") {
                     TextButton(onClick = { newPlaylistName = ""; showCreatePlaylist = true }) { Text("+ Playlist", color = Violet) }
                 }
@@ -619,6 +649,17 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                                 }
                             }
                         }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Color(0xFF171719)).padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                listOf("Videos", "Music", "Play", "Pictures", "More").forEach { item ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable {
+                        section = when(item) { "Music" -> "Songs"; "Pictures" -> "Images"; "More" -> "Files"; else -> "Videos" }
+                        activePlaylist = null
+                    }.padding(horizontal = 7.dp, vertical = 2.dp)) {
+                        Text(when(item) { "Videos" -> "▶"; "Music" -> "♫"; "Play" -> "▶"; "Pictures" -> "▣"; else -> "⊞" }, color = if ((item == "Videos" && section == "Videos") || (item == "Music" && section == "Songs") || (item == "Pictures" && section == "Images") || (item == "More" && section == "Files")) Color(0xFFE63B08) else Color.LightGray, fontSize = 24.sp)
+                        Text(item, color = if ((item == "Videos" && section == "Videos") || (item == "Music" && section == "Songs") || (item == "Pictures" && section == "Images") || (item == "More" && section == "Files")) Color(0xFFE63B08) else SoftText, fontSize = 12.sp, fontStyle = FontStyle.Italic)
                     }
                 }
             }
