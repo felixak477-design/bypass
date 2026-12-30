@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +18,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
@@ -44,7 +48,17 @@ private val SoftText = Color(0xFFEDE7FA)
 
 class MainActivity : ComponentActivity() {
     private val smsRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
-    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { }
+    private var pickedFileCallback: ((Uri?) -> Unit)? = null
+    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        pickedFileCallback?.invoke(uri)
+    }
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let {
+            contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            Toast.makeText(this, "Folder access granted", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +66,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var displayName by remember { mutableStateOf(prefs.getString("display_name", "").orEmpty()) }
             var tab by remember { mutableStateOf("Browser") }
+            var selectedMedia by remember { mutableStateOf<Uri?>(null) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
                 if (displayName.isBlank()) {
                     NameSetupScreen { value ->
@@ -59,7 +74,7 @@ class MainActivity : ComponentActivity() {
                         displayName = value.trim()
                     }
                 } else {
-                    MainShell(displayName, tab, { tab = it }, { mediaPicker.launch(arrayOf("audio/*", "video/*")) }, ::requestSmsRole)
+                    MainShell(displayName, tab, { tab = it }, { callback -> pickedFileCallback = callback; mediaPicker.launch(arrayOf("*/*")) }, { folderPicker.launch(null) }, selectedMedia, { selectedMedia = it }, ::requestSmsRole)
                 }
             }
         }
@@ -114,7 +129,7 @@ private fun NameSetupScreen(onContinue: (String) -> Unit) {
 }
 
 @Composable
-private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, onChooseMedia: () -> Unit, onMakeDefaultSms: () -> Unit) {
+private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onMakeDefaultSms: () -> Unit) {
     Scaffold(
         containerColor = Ink,
         topBar = {
@@ -135,7 +150,7 @@ private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, onChoo
             when (tab) {
                 "Messages" -> MessagesHome(onMakeDefaultSms)
                 "Browser" -> BrowserHome()
-                else -> MediaHome(onChooseMedia)
+                else -> MediaHome(mediaUri, onMediaSelected, onChooseFile, onGrantFolder)
             }
         }
     }
@@ -311,10 +326,56 @@ private fun BrowserHome() {
 private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 @Composable
-private fun MediaHome(onChooseMedia: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Your media", color = SoftText, fontSize = 22.sp)
-        Button(onClick = onChooseMedia) { Text("Choose music or video") }
-        Text("Select a local audio or video file. Playback controls are the next milestone.", color = Color.LightGray, fontSize = 13.sp)
+private fun MediaHome(
+    mediaUri: Uri?,
+    onMediaSelected: (Uri?) -> Unit,
+    onChooseFile: ((Uri?) -> Unit) -> Unit,
+    onGrantFolder: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
+    val isPlayable = mime.startsWith("audio/") || mime.startsWith("video/")
+    val player = remember { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player) { onDispose { player.release() } }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Files & media", color = SoftText, fontSize = 23.sp)
+        Text("Choose any file to open it, or play supported audio and video formats here.", color = Color.LightGray, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                onChooseFile { uri ->
+                    onMediaSelected(uri)
+                    if (uri != null) {
+                        val type = context.contentResolver.getType(uri).orEmpty()
+                        if (!type.startsWith("audio/") && !type.startsWith("video/")) {
+                            val view = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, type.ifBlank { "*/*" })
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            try { context.startActivity(Intent.createChooser(view, "Open file with")) }
+                            catch (_: Exception) { Toast.makeText(context, "No app can open this file type", Toast.LENGTH_SHORT).show() }
+                        }
+                    }
+                }
+            }) { Text("Open file") }
+            OutlinedButton(onClick = onGrantFolder) { Text("Allow folder access") }
+        }
+        if (mediaUri != null && isPlayable) {
+            Text("Now playing", color = Violet)
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 1.dp),
+                factory = { ctx -> PlayerView(ctx).apply { player = player; useController = true } },
+                update = { it.player = player }
+            )
+            LaunchedEffect(mediaUri) {
+                player.setMediaItem(MediaItem.fromUri(mediaUri))
+                player.prepare()
+                player.playWhenReady = true
+            }
+            Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
+        } else {
+            Text("No audio or video selected yet.", color = Color.LightGray, fontSize = 13.sp)
+        }
+        Text("Android's system picker grants access to selected files or folders. Other file types open in a compatible app.", color = Color.LightGray, fontSize = 12.sp)
     }
 }
