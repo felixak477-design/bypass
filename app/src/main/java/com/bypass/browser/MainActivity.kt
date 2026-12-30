@@ -290,10 +290,21 @@ private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleW
 @Composable
 private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, language: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? ComponentActivity
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
-    val image = mime.startsWith("image/")
+    val video = mime.startsWith("video/")
     var player by remember { mutableStateOf<MediaController?>(null) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
+    var captions by remember { mutableStateOf(false) }
+    var speedMenu by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(false) }
+    var landscape by remember { mutableStateOf(false) }
     val controllerFuture = remember {
         MediaController.Builder(context, SessionToken(context, ComponentName(context, MediaPlaybackService::class.java))).buildAsync()
     }
@@ -301,43 +312,120 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         controllerFuture.addListener({ try { player = controllerFuture.get() } catch (_: Exception) { } }, MoreExecutors.directExecutor())
         onDispose { MediaController.releaseFuture(controllerFuture) }
     }
+    LaunchedEffect(player, mediaUri) {
+        if (player != null && mediaUri != null && playable) {
+            player?.setMediaItem(MediaItem.fromUri(mediaUri))
+            player?.prepare()
+            player?.playWhenReady = true
+        }
+    }
+    LaunchedEffect(player) {
+        while (true) {
+            player?.let {
+                position = it.currentPosition.coerceAtLeast(0L)
+                duration = it.duration.takeIf { d -> d > 0 } ?: 0L
+                playing = it.isPlaying
+            }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
     Column(Modifier.fillMaxSize().background(Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("My files", color = SoftText, fontSize = 23.sp)
-        Text("Photos, videos, music, documents and other files.", color = Color.LightGray, fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onChooseFile { onMediaSelected(it) } }, modifier = Modifier.weight(1f)) { Text("Browse all files") }
-            OutlinedButton(onClick = onGrantFolder) { Text("Choose folder") }
+        if (!video || mediaUri == null) {
+            Text("My files", color = SoftText, fontSize = 23.sp)
+            Text("Photos, videos, music, documents and other files.", color = Color.LightGray, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onChooseFile { onMediaSelected(it) } }, modifier = Modifier.weight(1f)) { Text("Browse all files") }
+                OutlinedButton(onClick = onGrantFolder) { Text("Choose folder") }
+            }
         }
         if (mediaUri == null) {
             Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text("♫", color = Violet, fontSize = 48.sp); Text("Your media library", color = SoftText, fontSize = 18.sp)
-                    Text("Choose any file type. Images open here and supported audio/video play inside BYPASS.", color = Color.LightGray, fontSize = 13.sp)
+                    Text("♫", color = Violet, fontSize = 48.sp)
+                    Text("Your media library", color = SoftText, fontSize = 18.sp)
+                    Text("Choose any file type. Videos open in the immersive player, while supported audio plays in the background.", color = Color.LightGray, fontSize = 13.sp)
+                    Button(onClick = { onChooseFile { onMediaSelected(it) } }) { Text("Choose media") }
                 }
             }
-        } else if (image) {
+        } else if (video && playable) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (player != null) {
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            this.player = player
+                            useController = false
+                            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                        }
+                    }, update = { it.player = player })
+                } else {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center), color = Violet)
+                }
+                if (!locked && controlsVisible) {
+                    Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onMediaSelected(null); player?.stop() }) { Text("⌄", color = Color.White, fontSize = 26.sp) }
+                            Text(mediaUri.lastPathSegment ?: "Video", color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { captions = !captions; player?.let { p -> p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !captions).build() } }) { Text(if (captions) "CC ON" else "CC", color = Color.White) }
+                            Box {
+                                TextButton(onClick = { speedMenu = true }) { Text("⋮", color = Color.White, fontSize = 22.sp) }
+                                DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { value ->
+                                        DropdownMenuItem(text = { Text("${value}x") }, onClick = { speed = value; player?.setPlaybackSpeed(value); speedMenu = false })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 28.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { player?.seekTo((position - 10000).coerceAtLeast(0)) }) { Text("↶ 10", color = Color.White, fontSize = 17.sp) }
+                        Button(onClick = { if (playing) player?.pause() else player?.play() }, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = Color(0x88000000))) { Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 30.sp) }
+                        TextButton(onClick = { player?.seekTo((position + 10000).coerceAtMost(duration)) }) { Text("10 ↷", color = Color.White, fontSize = 17.sp) }
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xAA000000)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { locked = true }) { Text("♙ Lock", color = Color.White) }
+                            TextButton(onClick = { muted = !muted; player?.volume = if (muted) 0f else 1f }) { Text(if (muted) "🔇" else "🔊", color = Color.White) }
+                            TextButton(onClick = { player?.seekTo(0) }) { Text("↺", color = Color.White, fontSize = 20.sp) }
+                            TextButton(onClick = { speedMenu = true }) { Text("${speed}x", color = Color.White) }
+                            TextButton(onClick = { landscape = !landscape; activity?.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }) { Text("⛶", color = Color.White, fontSize = 23.sp) }
+                        }
+                        Slider(value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f, onValueChange = { position = it.toLong() }, onValueChangeFinished = { player?.seekTo(position) }, valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()), colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Violet, inactiveTrackColor = Color.Gray))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("%02d:%02d".format(position / 60000, (position / 1000) % 60), color = Color.White, fontSize = 11.sp)
+                            Text("%02d:%02d".format(duration / 60000, (duration / 1000) % 60), color = Color.White, fontSize = 11.sp)
+                        }
+                    }
+                } else if (locked) {
+                    TextButton(onClick = { locked = false; controlsVisible = true }) { Text("🔒  Tap to unlock controls", color = Color.White) }
+                } else {
+                    TextButton(onClick = { controlsVisible = true }) { Text("Show controls", color = Color.White) }
+                }
+                Box(Modifier.fillMaxSize().padding(bottom = 70.dp), contentAlignment = Alignment.Center) {
+                    // Player surface remains touch-friendly; controls are provided by the overlay.
+                }
+            }
+        } else if (mime.startsWith("image/")) {
             Text(mediaUri.lastPathSegment ?: "Image", color = Violet)
             AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { ctx ->
                 android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER; setBackgroundColor(android.graphics.Color.BLACK); setImageURI(mediaUri) }
             }, update = { it.setImageURI(mediaUri) })
             TextButton(onClick = { onMediaSelected(null) }) { Text("Close image") }
         } else if (playable) {
-            Text(if (mime.startsWith("video/")) "Video player" else "Music player", color = Violet, fontSize = 18.sp)
+            Text("Music player", color = Violet, fontSize = 18.sp)
             if (player != null) {
-                AndroidView(modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 280.dp else 100.dp), factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } }, update = { it.player = player })
-                LaunchedEffect(mediaUri, player) {
-                    mediaUri?.let { player?.setMediaItem(MediaItem.fromUri(it)); player?.prepare(); player?.playWhenReady = true }
-                }
-            } else {
-                Text("Preparing background player…", color = Color.LightGray)
-            }
+                AndroidView(modifier = Modifier.fillMaxWidth().height(100.dp), factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } }, update = { it.player = player })
+            } else Text("Preparing background player…", color = Color.LightGray)
             Text(mediaUri.lastPathSegment ?: "Selected media", color = SoftText, maxLines = 2)
             TextButton(onClick = { onMediaSelected(null); player?.stop() }) { Text("Close player") }
         } else {
             Text("Selected file", color = Violet, fontSize = 18.sp)
             Text(mediaUri.lastPathSegment ?: "File", color = SoftText)
-            Text("File type: \${mime.ifBlank { "Unknown" }}", color = Color.LightGray)
-            Text("This format can be selected here; if BYPASS has no built-in viewer for it, choose a compatible app.", color = Color.LightGray, fontSize = 13.sp)
+            Text("File type: ${mime.ifBlank { "Unknown" }}", color = Color.LightGray)
+            Text("If BYPASS has no built-in viewer for this format, choose a compatible app.", color = Color.LightGray, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(mediaUri, mime.ifBlank { "*/*" }); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
