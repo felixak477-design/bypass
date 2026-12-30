@@ -50,10 +50,10 @@ private fun tr(language: String, text: String): String {
     return when (language) { "Kiswahili" -> sw[text] ?: text; "Français" -> fr[text] ?: text; else -> text }
 }
 
-private val Ink = Color(0xFF100B20)
-private val Panel = Color(0xFF211638)
-private val Violet = Color(0xFF9B6DFF)
-private val SoftText = Color(0xFFEDE7FA)
+private val Ink = Color(0xFF080610)
+private val Panel = Color(0xFF171126)
+private val Violet = Color(0xFFB56CFF)
+private val SoftText = Color(0xFFF4EEFF)
 
 class MainActivity : ComponentActivity() {
     private val smsRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
             var tab by remember { mutableStateOf("Messages") }
             var language by remember { mutableStateOf(prefs.getString("language", "English").orEmpty()) }
             var selectedMedia by remember { mutableStateOf<Uri?>(null) }
-            MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Violet, secondary = Color(0xFF7C35E8), background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
                 if (displayName.isBlank()) {
                     NameSetupScreen { value ->
                         prefs.edit().putString("display_name", value.trim()).apply()
@@ -197,24 +197,29 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
     val activity = context as? MainActivity
     var address by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("For you") }
-    var activeUrl by remember { mutableStateOf<String?>(null) }
+    val browserPrefs = remember { context.getSharedPreferences("bypass_browser", Context.MODE_PRIVATE) }
+    var activeUrl by remember { mutableStateOf(browserPrefs.getString("last_url", null)) }
+    var bookmarks by remember { mutableStateOf(browserPrefs.getStringSet("bookmarks", emptySet())?.toList().orEmpty()) }
+    var history by remember { mutableStateOf(browserPrefs.getString("history", "")?.split("\\n")?.filter { it.isNotBlank() }?.distinct().orEmpty()) }
+    var savedOpen by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val categories = listOf("For you", "Videos", "Pictures", "Music", "African", "News")
-    fun open(url: String) { activeUrl = url; onBrowsingChange(true); webView?.loadUrl(url) }
+    fun open(url: String) { activeUrl = url; address = url; browserPrefs.edit().putString("last_url", url).apply(); history = (listOf(url) + history).distinct().take(100); browserPrefs.edit().putString("history", history.joinToString("\\n")).apply(); onBrowsingChange(true); webView?.loadUrl(url) }
     LaunchedEffect(activeUrl) { onBrowsingChange(activeUrl != null) }
     fun search(raw: String) {
         val q = raw.trim()
         if (q.isNotEmpty()) open(if (q.startsWith("http://") || q.startsWith("https://")) q else if (q.contains(".") && !q.contains(" ")) "https://$q" else "https://www.google.com/search?q=" + Uri.encode(q))
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F4F7))) {
+    Column(Modifier.fillMaxSize().background(Ink)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = address, onValueChange = { address = it }, singleLine = true,
                 placeholder = { Text("Search or enter URL", fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Default.Language, null) },
                 trailingIcon = { IconButton(onClick = { search(address) }) { Text("Go", color = Color(0xFF6D35D4)) } },
                 modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp),
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color.White, focusedContainerColor = Color.White))
-            IconButton(onClick = { open("https://www.google.com") }) { Text("⌂", fontSize = 22.sp) }
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Panel, focusedContainerColor = Panel, unfocusedTextColor = SoftText, focusedTextColor = SoftText))
+            IconButton(onClick = { savedOpen = true }) { Text("★", color = Violet, fontSize = 22.sp) }; IconButton(onClick = { historyOpen = true }) { Text("◷", color = Violet, fontSize = 22.sp) }
         }
         if (activeUrl == null) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -226,17 +231,17 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
                         Surface(onClick = { open(item.third) }, shape = RoundedCornerShape(17.dp), color = Color.White, modifier = Modifier.size(52.dp)) {
                             Box(contentAlignment = Alignment.Center) { Text(item.first, color = Color(0xFF6D35D4), fontSize = 25.sp) }
                         }
-                        Text(item.second, color = Color(0xFF292333), fontSize = 11.sp, maxLines = 1)
+                        Text(item.second, color = SoftText, fontSize = 11.sp, maxLines = 1)
                     }
                 }
             }
             Text(when(category) { "Videos" -> "Videos to explore"; "Pictures" -> "Discover pictures"; "Music" -> "Music for you"; "African" -> "African trends"; "News" -> "Latest stories"; else -> "Explore the web" },
-                color = Color(0xFF211638), fontSize = 19.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                color = SoftText, fontSize = 19.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF211638), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(when(category) { "Videos" -> "Watch videos"; "Pictures" -> "Find images"; "Music" -> "Listen to music"; else -> "Your internet, all in one place" }, color = Color.White, fontSize = 21.sp)
+                            Text(when(category) { "Videos" -> "Watch videos"; "Pictures" -> "Find images"; "Music" -> "Listen to music"; else -> "Your internet, all in one place" }, color = SoftText, fontSize = 21.sp)
                             Text("Search, discover and enjoy content without leaving BYPASS.", color = Color(0xFFD8C9F4), fontSize = 13.sp)
                             Button(onClick = { open(when(category) { "Videos" -> "https://m.youtube.com"; "Pictures" -> "https://images.google.com"; "Music" -> "https://music.youtube.com"; "News" -> "https://news.google.com"; else -> "https://www.google.com" }) }) { Text("Explore now") }
                         }
@@ -256,6 +261,7 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
             Row(Modifier.fillMaxWidth().background(Color.White), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { webView?.goBack() }) { Text("‹ Back") }
                 TextButton(onClick = { webView?.reload() }) { Text("Reload") }
+                TextButton(onClick = { activeUrl?.let { bookmarks = (bookmarks + it).distinct(); browserPrefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply(); Toast.makeText(context, "Bookmark saved", Toast.LENGTH_SHORT).show() } }) { Text("☆ Save", color = Violet) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { activeUrl = null; onBrowsingChange(false) }) { Text("Home") }
             }
@@ -283,6 +289,9 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
             }, update = { if (it.url != activeUrl) it.loadUrl(activeUrl!!) })
         }
     }
+    if (savedOpen) AlertDialog(onDismissRequest = { savedOpen = false }, title = { Text("Bookmarks", color = SoftText) }, containerColor = Panel, text = { LazyColumn { items(bookmarks) { url -> Text(url, color = SoftText, modifier = Modifier.fillMaxWidth().clickable { savedOpen = false; open(url) }.padding(10.dp)) } } }, confirmButton = { TextButton(onClick = { savedOpen = false }) { Text("Close") } })
+    if (historyOpen) AlertDialog(onDismissRequest = { historyOpen = false }, title = { Text("Recent pages", color = SoftText) }, containerColor = Panel, text = { LazyColumn { items(history) { url -> Text(url, color = SoftText, modifier = Modifier.fillMaxWidth().clickable { historyOpen = false; open(url) }.padding(10.dp)) } } }, confirmButton = { TextButton(onClick = { history = emptyList(); browserPrefs.edit().remove("history").apply() }) { Text("Clear history") } })
+
 }
 
 private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
