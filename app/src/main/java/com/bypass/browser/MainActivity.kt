@@ -176,7 +176,7 @@ private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, langua
 @Composable
 private fun MessagesHome(onMakeDefaultSms: () -> Unit, language: String) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Your messages", color = SoftText, fontSize = 22.sp)
+        Text(tr(language, "Your messages"), color = SoftText, fontSize = 22.sp)
         Text("Choose BYPASS as your default SMS app to manage your phone's text messages.", color = Color.LightGray)
         Button(onClick = onMakeDefaultSms, shape = RoundedCornerShape(14.dp)) { Text("Set as default SMS app") }
         Text("Inbox, conversations and sending are the next implementation milestone.", color = Color.LightGray, fontSize = 12.sp)
@@ -217,7 +217,7 @@ private fun BrowserHome(language: String) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = address, onValueChange = { address = it }, singleLine = true,
-                placeholder = { Text("Search or enter website") },
+                placeholder = { Text(tr(language, "Search or enter website")) },
                 modifier = Modifier.weight(1f),
                 trailingIcon = { TextButton(onClick = { navigate(address) }) { Text("GO") } }
             )
@@ -231,7 +231,7 @@ private fun BrowserHome(language: String) {
                 tabs.add(tab); selectedTab = tabs.lastIndex; address = tab.url; navigate(tab.url)
             }) { Text("+ Tab") }
             Text("Desktop mode: ON", color = Violet, fontSize = 12.sp)
-            TextButton(onClick = { libraryType = "Bookmarks"; showLibrary = true }) { Text("Saved") }
+            TextButton(onClick = { libraryType = "Bookmarks"; showLibrary = true }) { Text(tr(language, "Saved")) }
             TextButton(onClick = {
                 val item = BrowserTab(pageUrl, pageTitle.ifBlank { pageUrl })
                 if (bookmarks.none { it.url == item.url }) bookmarks.add(0, item)
@@ -314,8 +314,8 @@ private fun BrowserHome(language: String) {
                 val items = if (libraryType == "Bookmarks") bookmarks else history
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { libraryType = "Bookmarks" }) { Text("Bookmarks") }
-                        TextButton(onClick = { libraryType = "History" }) { Text("History") }
+                        TextButton(onClick = { libraryType = "Bookmarks" }) { Text(tr(language, "Bookmarks")) }
+                        TextButton(onClick = { libraryType = "History" }) { Text(tr(language, "History")) }
                     }
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(items) { item ->
@@ -329,7 +329,7 @@ private fun BrowserHome(language: String) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showLibrary = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showLibrary = false }) { Text(tr(language, "Close")) } }
         )
     }
 }
@@ -351,7 +351,7 @@ private fun MediaHome(
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Files & media", color = SoftText, fontSize = 23.sp)
+        Text(tr(language, "Files & media"), color = SoftText, fontSize = 23.sp)
         Text("Choose any file to open it, or play supported audio and video formats here.", color = Color.LightGray, fontSize = 13.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
@@ -369,11 +369,11 @@ private fun MediaHome(
                         }
                     }
                 }
-            }) { Text("Open file") }
-            OutlinedButton(onClick = onGrantFolder) { Text("Allow folder access") }
+            }) { Text(tr(language, "Open file")) }
+            OutlinedButton(onClick = onGrantFolder) { Text(tr(language, "Allow folder access")) }
         }
         if (mediaUri != null && isPlayable) {
-            Text("Now playing", color = Violet)
+            Text(tr(language, "Now playing"), color = Violet)
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(if (mime.startsWith("video/")) 230.dp else 76.dp),
                 factory = { ctx -> PlayerView(ctx).apply { setPlayer(exoPlayer); useController = true } },
