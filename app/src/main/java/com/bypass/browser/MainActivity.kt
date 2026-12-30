@@ -257,8 +257,8 @@ private fun BrowserHome(language: String, onBrowsingChange: (Boolean) -> Unit) {
         val q = raw.trim()
         if (q.isNotEmpty()) open(if (q.startsWith("http://") || q.startsWith("https://")) q else if (q.contains(".") && !q.contains(" ")) "https://$q" else "https://www.google.com/search?q=" + Uri.encode(q))
     }
-    Column(Modifier.fillMaxSize().background(Ink)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF05040A))) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF080610)).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = address, onValueChange = { address = it }, singleLine = true,
                 placeholder = { Text("Search or enter URL", fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Default.Language, null) },
@@ -559,23 +559,24 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     }
     Column(Modifier.fillMaxSize().background(Ink), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (mediaUri == null) {
-            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 18.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("BYPASS", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("♫", color = if (section == "Songs") Color(0xFFFFD36A) else Color.LightGray, fontSize = 25.sp, modifier = Modifier.clickable { section = "Songs" })
-                    Text("▣", color = Color.LightGray, fontSize = 25.sp, modifier = Modifier.clickable { section = "Files" })
-                    Text("◷", color = Color.LightGray, fontSize = 25.sp)
-                    Text("⌕", color = Color.LightGray, fontSize = 30.sp)
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 5.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(when(section) { "Images" -> "Pictures"; "Songs" -> "Music"; "Files" -> "Files"; else -> "Videos" }, color = SoftText, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { section = "Songs"; activePlaylist = null }) { Text("♫", color = Violet, fontSize = 23.sp) }
+                    IconButton(onClick = { section = "Files"; activePlaylist = null }) { Text("▣", color = Violet, fontSize = 22.sp) }
+                    IconButton(onClick = { section = "Videos"; activePlaylist = null }) { Text("◷", color = Violet, fontSize = 22.sp) }
+                    IconButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) cameraOpen = true else cameraPermission.launch(Manifest.permission.CAMERA) }) { Text("⌕", color = Violet, fontSize = 25.sp) }
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf("All", "Songs", "Files", "Videos").forEach { item ->
                     val target = if (item == "All") "Videos" else item
-                    Surface(onClick = { section = target; activePlaylist = null }, color = if ((item == "All" && section == "Videos") || item == section) Color(0xFFE63B08) else Color(0xFF1B1B1D), shape = RoundedCornerShape(28.dp)) {
-                        Row(Modifier.padding(horizontal = 19.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(when(item) { "All" -> "▦"; "Songs" -> "♫"; "Files" -> "▱"; else -> "▣" }, color = if ((item == "All" && section == "Videos") || item == section) Color.Black else Color.LightGray, fontSize = 17.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(item, color = if ((item == "All" && section == "Videos") || item == section) Color.Black else Color.LightGray, fontSize = 14.sp)
+                    val selected = (item == "All" && section == "Videos") || item == section
+                    Surface(onClick = { section = target; activePlaylist = null }, color = if (selected) Color(0xFF5420A5) else Color(0xFF171126), shape = RoundedCornerShape(24.dp), border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Violet.copy(alpha = 0.65f)) else null) {
+                        Row(Modifier.padding(horizontal = 17.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(when(item) { "All" -> "▦"; "Songs" -> "♫"; "Files" -> "▱"; else -> "▣" }, color = if (selected) Color.White else Color.LightGray, fontSize = 16.sp)
+                            Spacer(Modifier.width(7.dp))
+                            Text(item, color = if (selected) Color.White else Color.LightGray, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
@@ -649,8 +650,17 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                                 if (section == "Songs") { musicQueue = visibleItems.map { it.uri }; onMediaSelected(item.uri) }
                                 else onMediaSelected(item.uri)
                             }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(when(section) { "Songs" -> "♫"; "Images" -> "▧"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp, modifier = Modifier.width(38.dp))
+                                Row(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (section == "Images") {
+                                        AndroidView(modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF211638)), factory = { ctx ->
+                                            android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; setImageURI(item.uri) }
+                                        }, update = { view -> view.setImageURI(item.uri) })
+                                    } else {
+                                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF211638)), contentAlignment = Alignment.Center) {
+                                            Text(when(section) { "Songs" -> "♫"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(item.name, color = SoftText, maxLines = 1, fontSize = 14.sp)
                                         Text(item.dateLabel + if (item.size > 0) " · " + android.text.format.Formatter.formatShortFileSize(context, item.size) else "", color = Color.LightGray, fontSize = 11.sp)
@@ -666,7 +676,7 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Color(0xFF171719)).padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF100B1B)).padding(horizontal = 8.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 listOf("Videos", "Music", "Play", "Pictures", "More").forEach { item ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable {
                         section = when(item) { "Music" -> "Songs"; "Pictures" -> "Images"; "More" -> "Files"; else -> "Videos" }
