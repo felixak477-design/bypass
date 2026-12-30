@@ -40,6 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
+private fun tr(language: String, text: String): String {
+    val sw = mapOf("Hello" to "Habari", "Messages" to "Ujumbe", "Browser" to "Kivinjari", "Media" to "Midia", "Your messages" to "Ujumbe wako", "Files & media" to "Faili na midia", "Your name" to "Jina lako", "Get started" to "Anza", "Search or enter website" to "Tafuta au weka tovuti", "Saved" to "Vilivyohifadhiwa", "Bookmarks" to "Alamisho", "History" to "Historia", "Close" to "Funga", "Open file" to "Fungua faili", "Allow folder access" to "Ruhusu ufikiaji wa folda", "Now playing" to "Inacheza sasa")
+    val fr = mapOf("Hello" to "Bonjour", "Messages" to "Messages", "Browser" to "Navigateur", "Media" to "Médias", "Your messages" to "Vos messages", "Files & media" to "Fichiers et médias", "Your name" to "Votre nom", "Get started" to "Commencer", "Search or enter website" to "Rechercher ou saisir un site", "Saved" to "Enregistrés", "Bookmarks" to "Favoris", "History" to "Historique", "Close" to "Fermer", "Open file" to "Ouvrir un fichier", "Allow folder access" to "Autoriser l'accès au dossier", "Now playing" to "Lecture en cours")
+    return when (language) { "Kiswahili" -> sw[text] ?: text; "Français" -> fr[text] ?: text; else -> text }
+}
+
 private val Ink = Color(0xFF100B20)
 private val Panel = Color(0xFF211638)
 private val Violet = Color(0xFF9B6DFF)
@@ -65,6 +71,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var displayName by remember { mutableStateOf(prefs.getString("display_name", "").orEmpty()) }
             var tab by remember { mutableStateOf("Browser") }
+            var language by remember { mutableStateOf(prefs.getString("language", "English").orEmpty()) }
             var selectedMedia by remember { mutableStateOf<Uri?>(null) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Violet, background = Ink, surface = Panel, onBackground = SoftText, onSurface = SoftText)) {
                 if (displayName.isBlank()) {
@@ -73,7 +80,7 @@ class MainActivity : ComponentActivity() {
                         displayName = value.trim()
                     }
                 } else {
-                    MainShell(displayName, tab, { tab = it }, { callback -> pickedFileCallback = callback; mediaPicker.launch(arrayOf("*/*")) }, { folderPicker.launch(null) }, selectedMedia, { selectedMedia = it }, ::requestSmsRole)
+                    MainShell(displayName, tab, { tab = it }, language, { value -> language = value; prefs.edit().putString("language", value).apply() }, { callback -> pickedFileCallback = callback; mediaPicker.launch(arrayOf("*/*")) }, { folderPicker.launch(null) }, selectedMedia, { selectedMedia = it }, ::requestSmsRole)
                 }
             }
         }
@@ -128,35 +135,46 @@ private fun NameSetupScreen(onContinue: (String) -> Unit) {
 }
 
 @Composable
-private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onMakeDefaultSms: () -> Unit) {
+private fun MainShell(name: String, tab: String, onTab: (String) -> Unit, language: String, onLanguage: (String) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onMakeDefaultSms: () -> Unit) {
     Scaffold(
         containerColor = Ink,
         topBar = {
-            Column(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Text("BYPASS", color = Violet, fontSize = 25.sp)
-                Text("Hello, $name", color = SoftText, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("BYPASS", color = Violet, fontSize = 25.sp)
+                    Text(tr(language, "Hello") + ", $name", color = SoftText, fontSize = 13.sp)
+                }
+                var languageMenu by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { languageMenu = true }) { Text("🌐 $language", color = SoftText) }
+                    DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                        listOf("English", "Kiswahili", "Français").forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = { onLanguage(option); languageMenu = false })
+                        }
+                    }
+                }
             }
         },
         bottomBar = {
             NavigationBar(containerColor = Panel) {
-                NavigationBarItem(selected = tab == "Messages", onClick = { onTab("Messages") }, icon = { Icon(Icons.Default.Message, null) }, label = { Text("Messages") })
-                NavigationBarItem(selected = tab == "Browser", onClick = { onTab("Browser") }, icon = { Icon(Icons.Default.Language, null) }, label = { Text("Browser") })
-                NavigationBarItem(selected = tab == "Media", onClick = { onTab("Media") }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text("Media") })
+                NavigationBarItem(selected = tab == "Messages", onClick = { onTab("Messages") }, icon = { Icon(Icons.Default.Message, null) }, label = { Text(tr(language, "Messages")) })
+                NavigationBarItem(selected = tab == "Browser", onClick = { onTab("Browser") }, icon = { Icon(Icons.Default.Language, null) }, label = { Text(tr(language, "Browser")) })
+                NavigationBarItem(selected = tab == "Media", onClick = { onTab("Media") }, icon = { Icon(Icons.Default.MusicNote, null) }, label = { Text(tr(language, "Media")) })
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 6.dp)) {
             when (tab) {
-                "Messages" -> MessagesHome(onMakeDefaultSms)
-                "Browser" -> BrowserHome()
-                else -> MediaHome(mediaUri, onMediaSelected, onChooseFile, onGrantFolder)
+                "Messages" -> MessagesHome(onMakeDefaultSms, language)
+                "Browser" -> BrowserHome(language)
+                else -> MediaHome(mediaUri, onMediaSelected, onChooseFile, onGrantFolder, language)
             }
         }
     }
 }
 
 @Composable
-private fun MessagesHome(onMakeDefaultSms: () -> Unit) {
+private fun MessagesHome(onMakeDefaultSms: () -> Unit, language: String) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Your messages", color = SoftText, fontSize = 22.sp)
         Text("Choose BYPASS as your default SMS app to manage your phone's text messages.", color = Color.LightGray)
@@ -168,7 +186,7 @@ private fun MessagesHome(onMakeDefaultSms: () -> Unit) {
 private data class BrowserTab(val url: String, val title: String)
 
 @Composable
-private fun BrowserHome() {
+private fun BrowserHome(language: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? MainActivity
     val tabs = remember { mutableStateListOf(BrowserTab("https://www.google.com", "New tab")) }
@@ -323,7 +341,8 @@ private fun MediaHome(
     mediaUri: Uri?,
     onMediaSelected: (Uri?) -> Unit,
     onChooseFile: ((Uri?) -> Unit) -> Unit,
-    onGrantFolder: () -> Unit
+    onGrantFolder: () -> Unit,
+    language: String
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
