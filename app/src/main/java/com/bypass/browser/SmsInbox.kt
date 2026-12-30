@@ -1,5 +1,6 @@
 package com.bypass.browser
 
+import android.content.ContentValues
 import android.content.Context
 import android.telephony.SmsManager
 import android.provider.Telephony
@@ -83,6 +84,8 @@ fun SmsInbox(onMakeDefaultSms:()->Unit) {
                     val number=selected
                     if(message.isNotEmpty() && !number.isNullOrBlank()) try {
                         SmsManager.getDefault().sendTextMessage(number,null,message,null,null)
+                        val values=ContentValues().apply { put(Telephony.Sms.ADDRESS,number); put(Telephony.Sms.BODY,message); put(Telephony.Sms.DATE,System.currentTimeMillis()); put(Telephony.Sms.TYPE,Telephony.Sms.MESSAGE_TYPE_SENT); put(Telephony.Sms.READ,1); put(Telephony.Sms.SEEN,1) }
+                        context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI,values)
                         draft=""
                         reload++
                     } catch(e:Exception) {
