@@ -85,7 +85,7 @@ fun InternalCamera(onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("◎", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { flashOn = !flashOn; camera?.cameraControl?.enableTorch(flashOn) })
+                Text("×", color = Color.White, fontSize = 34.sp, modifier = Modifier.clickable { onClose() })
                 Text(if (flashOn) "ϟ" else "ϟ̸", color = if (flashOn) CameraYellow else Color.White, fontSize = 29.sp,
                     modifier = Modifier.clickable { flashOn = !flashOn; camera?.cameraControl?.enableTorch(flashOn && lensFacing == CameraSelector.LENS_FACING_BACK) })
                 Box(
