@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
@@ -385,6 +386,46 @@ private fun desktopUserAgent(defaultUa: String): String = defaultUa
     .replace(" Version/4.0", "")
     .replace(" Mobile", "")
 
+
+private data class MediaLibraryItem(val uri: Uri, val name: String, val dateLabel: String, val size: Long)
+
+private fun loadMediaLibrary(context: Context, section: String): List<MediaLibraryItem> {
+    val resolver = context.contentResolver
+    val collection: Uri
+    val selection: String?
+    val selectionArgs: Array<String>?
+    when (section) {
+        "Songs" -> { collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI; selection = null; selectionArgs = null }
+        "Images" -> { collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI; selection = null; selectionArgs = null }
+        "Videos" -> { collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI; selection = null; selectionArgs = null }
+        else -> {
+            collection = MediaStore.Files.getContentUri("external")
+            selection = MediaStore.Files.FileColumns.MEDIA_TYPE + " = ?"
+            selectionArgs = arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_NONE.toString())
+        }
+    }
+    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.SIZE)
+    val sort = MediaStore.MediaColumns.DATE_ADDED + " DESC"
+    val result = mutableListOf<MediaLibraryItem>()
+    try {
+        resolver.query(collection, projection, selection, selectionArgs, sort)?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val uri = Uri.withAppendedPath(collection, id.toString())
+                val name = cursor.getString(nameCol) ?: "Untitled"
+                val date = cursor.getLong(dateCol)
+                val dateLabel = if (date > 0) java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(date * 1000L)) else "Date unknown"
+                result.add(MediaLibraryItem(uri, name, dateLabel, cursor.getLong(sizeCol)))
+            }
+        }
+    } catch (_: SecurityException) { }
+    return result
+}
+
 @Composable
 private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseFile: ((Uri?) -> Unit) -> Unit, onGrantFolder: () -> Unit, language: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -392,6 +433,29 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
     val mime = remember(mediaUri) { mediaUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty() }
     val playable = mime.startsWith("audio/") || mime.startsWith("video/")
     val video = mime.startsWith("video/")
+    var section by remember { mutableStateOf("Songs") }
+    var libraryItems by remember { mutableStateOf<List<MediaLibraryItem>>(emptyList()) }
+    var libraryLoading by remember { mutableStateOf(false) }
+    var permissionReady by remember { mutableStateOf(false) }
+    val mediaPermissions = remember {
+        if (Build.VERSION.SDK_INT >= 34) arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+        else if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+    val mediaPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        permissionReady = results.values.any { it } || mediaPermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    }
+    LaunchedEffect(Unit) {
+        permissionReady = mediaPermissions.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+        if (!permissionReady) mediaPermissionLauncher.launch(mediaPermissions)
+    }
+    LaunchedEffect(section, permissionReady) {
+        if (permissionReady) {
+            libraryLoading = true
+            libraryItems = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { loadMediaLibrary(context, section) }
+            libraryLoading = false
+        }
+    }
     var player by remember { mutableStateOf<MediaController?>(null) }
     var cameraOpen by remember { mutableStateOf(false) }
     val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -438,25 +502,55 @@ private fun MediaHome(mediaUri: Uri?, onMediaSelected: (Uri?) -> Unit, onChooseF
         InternalCamera(onClose = { cameraOpen = false })
         return
     }
-    Column(Modifier.fillMaxSize().background(Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!video || mediaUri == null) {
-            Text("My files", color = SoftText, fontSize = 23.sp)
-            Text("Photos, videos, music, documents and other files.", color = Color.LightGray, fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onChooseFile { onMediaSelected(it) } }, modifier = Modifier.weight(1f)) { Text("Browse all files") }
-                OutlinedButton(onClick = onGrantFolder) { Text("Choose folder") }
-            }
-        }
+    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (mediaUri == null) {
-            Surface(shape = RoundedCornerShape(20.dp), color = Panel, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Text("♫", color = Violet, fontSize = 48.sp)
-                    Text("Your media library", color = SoftText, fontSize = 18.sp)
-                    Text("Choose any file type. Videos open in the immersive player, while supported audio plays in the background.", color = Color.LightGray, fontSize = 13.sp)
-                    Button(onClick = { onChooseFile { onMediaSelected(it) } }) { Text("Choose media") }
+            Text("Media library", color = SoftText, fontSize = 23.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Songs", "Images", "Videos", "Files").forEach { item ->
+                    Column(Modifier.weight(1f).clickable { section = item }.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(item, color = if (section == item) Violet else Color.LightGray, fontSize = 13.sp, maxLines = 1)
+                        Spacer(Modifier.height(9.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(if (section == item) Violet else Color.Transparent, RoundedCornerShape(4.dp)))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (section == "Songs") "All songs" else "All ${section.lowercase()}", color = SoftText, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Text("Newest first", color = Color.LightGray, fontSize = 11.sp)
+                TextButton(onClick = { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) cameraOpen = true else cameraPermission.launch(Manifest.permission.CAMERA) }) { Text("📷 Camera", color = Violet) }
+            }
+            when {
+                !permissionReady -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Allow BYPASS to access your media library.", color = Color.LightGray)
+                        Button(onClick = { mediaPermissionLauncher.launch(mediaPermissions) }) { Text("Grant media access") }
+                    }
+                }
+                libraryLoading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Violet) }
+                libraryItems.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (section == "Files") "No other files found" else "No ${section.lowercase()} found", color = SoftText, fontSize = 17.sp)
+                        Text("Items saved on your phone will appear here automatically.", color = Color.LightGray, fontSize = 12.sp)
+                        if (section == "Files") TextButton(onClick = { onChooseFile { onMediaSelected(it) } }) { Text("Open a file from another location", color = Violet) }
+                    }
+                }
+                else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
+                    items(libraryItems, key = { it.uri.toString() }) { item ->
+                        Surface(onClick = { onMediaSelected(item.uri) }, color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(horizontal = 13.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(when(section) { "Songs" -> "♫"; "Images" -> "▧"; "Videos" -> "▶"; else -> "▤" }, color = Violet, fontSize = 23.sp, modifier = Modifier.width(38.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, color = SoftText, maxLines = 1, fontSize = 14.sp)
+                                    Text(item.dateLabel + if (item.size > 0) " · " + android.text.format.Formatter.formatShortFileSize(context, item.size) else "", color = Color.LightGray, fontSize = 11.sp)
+                                }
+                                Text("›", color = Violet, fontSize = 24.sp)
+                            }
+                        }
+                    }
                 }
             }
         } else if (video && playable) {
+
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 if (player != null) {
                     AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
